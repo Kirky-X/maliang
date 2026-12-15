@@ -207,7 +207,11 @@ React 通道组件映射:
 
 ### 校验强化
 
-preview 产出的 HTML 必须通过 `validate.py draw-md` 全部 23 项检查(验证批 8 项:暗色/aria/触控区/动效/radius/z-index/固定宽度文本容器/非逻辑属性;契约完备性批 6 项:数值合理性/organisms 引用/frontmatter components·pattern 校验/方向契约块/裸 token 名),不通过则回退 draw-md 修补。
+上游页面规格用 `python3 {SKILL_DIR}/scripts/validate.py draw-md <规格目录>` 做 23 项检查(验证批 8 项:暗色/aria/触控区/动效/radius/z-index/固定宽度文本容器/非逻辑属性;契约完备性批 6 项:数值合理性/organisms 引用/frontmatter components·pattern 校验/方向契约块/裸 token 名),不通过则回退 draw-md 修补。
+
+HTML 预览另跑 `python3 {SKILL_DIR}/scripts/preview.py check <预览文件或目录>`。两种输入不能互换，静态结果不代替浏览器验证。
+
+**响应式改动**：除既有设备检查外，对每个受影响的布局切换点测前、临界、后三个宽度（如 767 / 768 / 769 CSS px）。容器查询以实际容器宽度为准，另记对应视口。固定尺寸画稿只核指定尺寸，不编造断点。对照前后保持视口、缩放、数据、滚动位置、展开态相同；检查遮挡、断行、主操作可达。记录出错宽度并在同条件下复验；没有渲染证据就标未测。方法出处见[前端参考](../meta/frontend-references.md)。
 
 **偏离须引用致因**:自适应/偏离默认的排版决策必须引用迫使其偏离的证据(用户答案/a11y 需求/产品真相),无引用致因的偏离记缺陷——"我觉得这样更好"不是致因。
 

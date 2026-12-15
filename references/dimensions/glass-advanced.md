@@ -3,7 +3,7 @@
 > 维度规范(进阶)。本文件是 [`glass-effect.md`](./glass-effect.md) 基础配方的升级路径:从 `backdrop-filter` 模糊近似 → 物理折射(SDF + 位移图 + IOR + 色差)。
 > 技术来源 4 个开源仓库:`开源玻璃效果库`(SVG SDF)、`archisvaze/liquid-glass`(双引擎 + 物理参数)、`rdev/liquid-glass-react`(Props API)、`@wxperia/liquid-glass-vue`(Vue 适配 + effect 枚举)。
 
-**使用前提**:真实折射性能开销远大于基础配方,必须配 WebGL fallback + `prefers-reduced-motion` 降级。移动端慎用,优先回到 [`glass-effect.md`](./glass-effect.md) 基础配方。
+**使用前提**:真实折射性能开销远大于基础配方,必须先有可用的普通控件，再按能力增强；支持 `prefers-reduced-motion` 降级。移动端慎用,优先回到 [`glass-effect.md`](./glass-effect.md) 基础配方。
 
 ---
 
@@ -42,9 +42,9 @@ fragment: (uv) => {
 
 ### 局限
 
-- `feImage` + `feDisplacementMap` **仅 Chrome / Chromium** 完整支持(见第 7 节矩阵)
+- SVG 过滤器能加载不等于能对背景折射，须在目标环境查实效（见第 7 节）。
 - Canvas 每帧重算位移图,CPU 开销大;大尺寸玻璃需节流(raf + dirty flag)
-- `backdrop-filter: url(#filter)` 在 Firefox / Safari 失效 → 必须配 WebGL fallback
+- `backdrop-filter: url(#filter)` 未生效时保留基础外观；不为补一个效果强制引入图形库。
 
 ---
 
@@ -58,7 +58,7 @@ archisvaze 提供 **SVG(`index.html`)+ WebGL(`webgl.html`)双引擎**,可按钮�
 | ----------- | --------------------------------------------- | --------------------------------------- |
 | 实现        | `feDisplacementMap` + `backdrop-filter`       | Three.js 全屏 GLSL shader               |
 | 折射        | 位移图 + 可配 IOR                             | 实时 GLSL 光线折射                      |
-| 浏览器      | Chrome / Chromium only                        | 所有现代浏览器                          |
+| 能力判定    | 实际背景位移生效 | 上下文、着色器与首帧均成功 |
 | 控件        | 形状 / 折射 / 外观 / 内外阴影 / tint          | 形状 / 折射 / blur / specular / tint / shadow |
 
 ### 物理参数(archisvaze 命名)
@@ -74,13 +74,7 @@ archisvaze 提供 **SVG(`index.html`)+ WebGL(`webgl.html`)双引擎**,可按钮�
 
 ### 双引擎降级策略
 
-```
-检测:Chrome/Chromium? 
-  → 是:用 SVG 引擎(无需 Three.js,首屏更轻)
-  → 否:用 WebGL 引擎(Firefox/Safari 唯一选项)
-检测:WebGL 不可用?
-  → 是:降级到 glass-effect.md 基础配方(backdrop-filter: blur + saturate)
-```
+从[基础配方](./glass-effect.md)向上增强，只选项目需要的引擎。参考 [Liquid Glass UI 的引擎](https://github.com/bilalgursen/liquid-glass/blob/ce60ac1563d41a28db965233eeb793e6608b7774/src/components/liquid-glass/engine.ts)与[按钮](https://github.com/bilalgursen/liquid-glass/blob/ce60ac1563d41a28db965233eeb793e6608b7774/src/components/liquid-glass/glass-button.tsx)：控件本体负责文字、点击、键盘和焦点；画布只负责材质，不截获输入。首帧确认绘制后再切换外观。静止时停止逐帧绘制，离屏暂停；上下文丢失时先恢复基础外观，重建成功后才重新增强。保留控件和当前输入，不卸载后重建表单。
 
 ### WebGL 上下文丢失处理
 
@@ -227,17 +221,16 @@ Vue 版基于 React 版改编,额外提供 **effect 枚举**(shader 模式下的
 
 ---
 
-## 7. 浏览器支持矩阵
+## 7. 按能力实测，不按浏览器名称放行
 
-| 浏览器               | SVG 引擎(`feDisplacementMap`) | WebGL 引擎(Three.js shader) | 基础配方(`backdrop-filter`) |
-| -------------------- | ------------------------------ | ---------------------------- | ---------------------------- |
-| Chrome / Edge 76+    | ✅ 完全支持                    | ✅ 完全支持                  | 同 [`glass-effect.md`](./glass-effect.md) §9 |
-| Firefox 103+         | ❌ `feImage` dataURL 受限      | ✅ 支持                      | 同 [`glass-effect.md`](./glass-effect.md) §9 |
-| Safari 9+            | ❌ `feDisplacementMap` 失效    | ✅ 支持                      | 同 [`glass-effect.md`](./glass-effect.md) §9 |
-| Samsung Internet     | ⚠️ 部分支持                    | ✅ 支持                      | 同 [`glass-effect.md`](./glass-effect.md) §9 |
-| 老 IE / 老 Android   | ❌                             | ❌                           | 同 [`glass-effect.md`](./glass-effect.md) §9 |
+| 场景 | 通过条件 |
+| --- | --- |
+| 首帧未到、WebGL2 不可用、着色器失败 | 基础样式先出现，文字清楚，原控件可点击、可用键盘操作；不留透明空框。 |
+| SVG 或 WebGL 正常 | 在有纹理的背景上确认边缘折射；文字和焦点环不参与扭曲。仅有模糊或 CSS 属性存在不能记为真实折射。 |
+| 上下文丢失、恢复或重建失败 | 回落时保留值和焦点；恢复后无重复画布、事件监听或绘制循环。失败时继续用基础外观。 |
+| 减少动效、降低透明度 | 分别验证静止反馈和不透明外观；两者同时开启时，状态仍可辨。 |
 
-**降级链**:SVG 引擎 → WebGL 引擎 → 基础配方(`backdrop-filter: blur + saturate`)→ 静态 `rgba()` 背景。基础配方在各浏览器的支持细节与 Firefox/Safari 差异,**唯一 canonical 见 [`glass-effect.md`](./glass-effect.md) §9 浏览器兼容**,本表不复述(防止两侧表述漂移)。
+这些是运行时情形，未实际触发就记未验证。基础配方兼容性见 [glass-effect.md §9](./glass-effect.md)。
 
 ---
 
@@ -249,8 +242,8 @@ Vue 版基于 React 版改编,额外提供 **effect 枚举**(shader 模式下的
 是否需要真实折射感(边缘弯折、色差)?
   → 否:用 glass-effect.md 基础配方(性能优、兼容广)
   → 是:进入本文件
-    → 目标浏览器仅 Chrome? 用 SVG 引擎(第 1 节,无需 Three.js)
-    → 需跨浏览器? 用 WebGL 引擎(第 2 节,Three.js)
+    → SVG 已在目标环境实测通过? 选第 1 节
+    → 现有 WebGL 引擎通过第 7 节检查且预算允许? 选第 2 节；否则保留基础配方
     → 框架? React 用第 3 节 Props,Vue 用第 4 节 + effect 枚举
 ```
 

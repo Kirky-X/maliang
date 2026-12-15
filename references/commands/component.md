@@ -26,6 +26,8 @@
 - **廉价黑名单**照常适用：渐变文字、侧条纹边框、装饰性玻璃拟态、未调色中性色、对比度失败、混用圆角刻度（见 [`../meta/ai-tells.md`](../meta/ai-tells.md)）。
 - 有动效就必须 `prefers-reduced-motion` 降级；路线选型见 [`../motion-skeletons/INDEX.md`](../motion-skeletons/INDEX.md)（组件级动效几乎总是 R1）。
 
+- 指定外部组件或特效时，按[前端参考](../meta/frontend-references.md)拆出语义、状态和事件，保留项目现有控件。玻璃只是呈现层，按[玻璃降级](../dimensions/glass-advanced.md)核对首帧和故障态。
+
 ## §2 组件路线跳过什么（明确说出来）
 
 Design Read、骨架选型、hero 引擎、整页 dials、跨次轮换日志——组件没有 hero 也没有 section，跳过这些**并且告知用户跳过了**。交互模式选型仍可用 [`../vocabulary/`](../vocabulary/) 各表（如 toast 用 `toast-queue-handoff`，见 [`sheet-drawer.md`](../vocabulary/sheet-drawer.md)）。
@@ -44,6 +46,8 @@ Design Read、骨架选型、hero 引擎、整页 dials、跨次轮换日志—�
 | **loading** | 锁定终宽避免文字换 loading 时回流；>300ms 的操作必须给 |
 | **error** | 状态给出原因**和**修法（"密码需 8 位以上"），禁止只写"无效" |
 | **success** | 静默成功通常是对的——效果已在屏上就别庆祝；对用户看得见的事再弹 toast 是噪声 |
+
+**不要只看八张静态图**：可逆动作在过渡中反向一次（菜单打开一半就关闭、开关立即切回），确认从当前位置返回、最终状态和焦点正确、遮罩不残留。提交类动作不做反向试验；在本地测试替身上检查等待中重复输入不会二次提交，失败后可重试。仅有强制样式或截图时，交互仍记未验证。
 
 **改布局即破坏的几何纪律：**
 

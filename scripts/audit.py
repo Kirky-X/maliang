@@ -105,7 +105,7 @@ critical 与 major 进「硬命中」通道 → 退出码 1;minor 与 warn 进�
 误报治理走最窄原则:具体行 > 单文件单规则 > 全项目,能不用 file 豁免就不用。
 
 退出码: 见 scripts/EXIT-CODES.md(0=看了没问题 / 1=看了有问题 / 2=没能检查;#16)。
-        告警档(minor/warn)命中不改变退出码。
+        告警档(minor/warn)命中不改变退出码。任一输入未完整检查时保留结果并返回 2。
 依赖: Python 3 标准库(无第三方依赖)。
       四档对齐与机械规则扩充: 规则库 scripts/detect/rules.mjs(#21)
       第三批(gradient-button/aurora-blob/library-primary/uniform-shadow/
@@ -171,7 +171,8 @@ SATURATION_MIN = 60         # RGB 通道 max-min ≥60 判饱和色(彩边框)
 # 豁免解析
 # ---------------------------------------------------------------------------
 
-_EXEMPT_RE = re.compile(r"tell-exempt:\s*([^*>\n]+)")
+# 只认注释中的标记；HTML 的结束符不能拼到最后一个规则名上。
+_EXEMPT_RE = re.compile(r"(?:<!--|/\*|//)\s*tell-exempt:\s*(.*?)(?=-->|\*/|$)")
 
 
 def parse_exemptions(lines):
@@ -933,14 +934,17 @@ def scan_text(text, rel_path):
 
     # 豁免计数:仅当文件含 tell-exempt 标注时,把同一套匹配在不带豁免的口径下重跑一遍
     # (差值即被豁免掉的命中数;无标注文件的豁免数恒为 0,免除整遍全量重扫)
-    total_hits = 0
-    if any("tell-exempt" in line for line in lines):
+    if file_scope or line_scope:
+        total_hits = 0
         for check in _CHECKS:
             total_hits += len(check(rel_path, lines, set(), {}))
         total_hits += len(_scan_line_rules(rel_path, lines, set(), {}, hard_only=True))
 
+        exempted = total_hits - len(findings)
+    else:
+        exempted = 0
     findings.sort(key=lambda f: (f["file"], f["line"], f["rule"]))
-    return findings, total_hits - len(findings)
+    return findings, exempted
 
 
 def scan_advisory_tells(text, rel_path):
@@ -957,22 +961,53 @@ def scan_advisory_tells(text, rel_path):
 # CLI
 # ---------------------------------------------------------------------------
 
-def collect_files_tells(paths):
-    """展开输入路径(文件 / 目录)为待扫描文件列表;路径不存在返回 None。"""
-    files = []
+def _collect_scan_inputs(paths, extensions, skip_dirs):
+    """只展开显式目标；每个目录都要有可扫描文件，保留失败项和其余证据。"""
+    files = {}
+    errors = []
+
+    def walk_error(exc):
+        errors.append("无法遍历: %s" % exc)
+
     for path in paths:
         if os.path.isdir(path):
-            for root, dirs, names in os.walk(path):
-                dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS_TELLS)
+            matched = False
+            for root, dirs, names in os.walk(path, onerror=walk_error):
+                dirs[:] = sorted(d for d in dirs if d not in skip_dirs)
                 for name in sorted(names):
-                    if os.path.splitext(name)[1].lower() in SCAN_EXTENSIONS_TELLS:
-                        files.append(os.path.join(root, name))
+                    if os.path.splitext(name)[1].lower() not in extensions:
+                        continue
+                    item = os.path.join(root, name)
+                    if not os.path.isfile(item):
+                        errors.append("不是可读文件: %s" % item)
+                        continue
+                    matched = True
+                    files.setdefault(os.path.abspath(item), item)
+            if not matched:
+                errors.append("目录中没有可扫描文件: %s" % path)
         elif os.path.isfile(path):
-            files.append(path)
+            files.setdefault(os.path.abspath(path), path)
         else:
-            print("detect-tells: 路径不存在: %s" % path, file=sys.stderr)
-            return None
-    return files
+            errors.append("路径不存在或不是普通文件: %s" % path)
+    return list(files.values()), errors
+
+
+def _scan_sources(files, errors):
+    """只接受能完整解码的源文件，不把静默替换字符后的结果记为已检查。"""
+    for path in files:
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                text = fh.read()
+        except (OSError, UnicodeError) as exc:
+            errors.append("读取失败: %s (%s)" % (path, exc))
+            continue
+        yield path, text
+
+
+def _print_scan_errors(command, errors):
+    for error in errors:
+        print(_CTL_CLEAN_RE.sub("", "audit %s: 未完整检查: %s" % (command, error)),
+              file=sys.stderr)
 
 
 # 输出卫生:产物派生字符串(文件名/命中片段)进终端前剥离控制字符,防 ANSI 转义注入
@@ -990,22 +1025,13 @@ def _main_tells(argv=None):
     )
     args = parser.parse_args(argv)
 
-    files = collect_files_tells(args.paths)
-    if files is None:
-        return 2
-
+    files, errors = _collect_scan_inputs(args.paths, SCAN_EXTENSIONS_TELLS, SKIP_DIRS_TELLS)
     findings = []
     warnings = []
     exempted = 0
-    unreadable = 0
-    for path in files:
-        try:
-            with open(path, "r", encoding="utf-8", errors="replace") as fh:
-                text = fh.read()
-        except OSError as exc:
-            print("detect-tells: 读取失败(跳过): %s (%s)" % (path, exc), file=sys.stderr)
-            unreadable += 1
-            continue
+    scanned = 0
+    for path, text in _scan_sources(files, errors):
+        scanned += 1
         file_findings, file_exempted = scan_text(text, path)
         findings.extend(file_findings)
         file_warnings = scan_reflex_fonts(text, path)
@@ -1018,9 +1044,14 @@ def _main_tells(argv=None):
 
     warnings.sort(key=lambda w: (w["file"], w["line"], w["rule"]))
 
+    _print_scan_errors("tells", errors)
+    unreadable = len(files) - scanned
+    incomplete = bool(errors) or not scanned
     if args.format == "json":
         print(json.dumps({
-            "files_scanned": len(files) - unreadable,
+            "status": "unmeasured" if incomplete else ("fail" if findings else "ok"),
+            "errors": errors,
+            "files_scanned": scanned,
             "unreadable": unreadable,
             "exempted": exempted,
             "findings": findings,
@@ -1036,7 +1067,10 @@ def _main_tells(argv=None):
                 warning["file"], warning["line"], warning["rule"], warning["message"],
             )))
         print("扫描 %d 个文件,命中 %d 处 tell(豁免 %d 处,读取失败 %d 个);告警档 %d 处(不拦截)"
-              % (len(files) - unreadable, len(findings), exempted, unreadable, len(warnings)))
+              % (scanned, len(findings), exempted, unreadable, len(warnings)))
+
+    if incomplete:
+        return 2
 
     return 1 if findings else 0
 
@@ -1138,23 +1172,6 @@ def scan_markup(text, rel_path):
     return findings
 
 
-def collect_files_copy(paths):
-    files = []
-    for path in paths:
-        if os.path.isdir(path):
-            for root, dirs, names in os.walk(path):
-                dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS_COPY)
-                for name in sorted(names):
-                    if os.path.splitext(name)[1].lower() in SCAN_EXTENSIONS_COPY:
-                        files.append(os.path.join(root, name))
-        elif os.path.isfile(path):
-            files.append(path)
-        else:
-            print("check-copy: 路径不存在: %s" % path, file=sys.stderr)
-            return None
-    return files
-
-
 def _main_copy(argv=None):
     parser = argparse.ArgumentParser(
         description="句型级反模板文案扫描(10 式模板句 + em-dash critical,中文——豁免)"
@@ -1167,31 +1184,25 @@ def _main_copy(argv=None):
 
     findings = []
     scanned = 0
-    if args.paths:
-        files = collect_files_copy(args.paths)
-        if files is None:
-            return 2
-        for path in files:
-            try:
-                with open(path, "r", encoding="utf-8", errors="replace") as fh:
-                    text = fh.read()
-            except OSError as exc:
-                print("check-copy: 读取失败(跳过): %s (%s)" % (path, exc), file=sys.stderr)
-                continue
-            findings.extend(scan_markup(text, path))
-            scanned += 1
+    files, errors = _collect_scan_inputs(args.paths, SCAN_EXTENSIONS_COPY, SKIP_DIRS_COPY)
+    for path, text in _scan_sources(files, errors):
+        findings.extend(scan_markup(text, path))
+        scanned += 1
     for label, value in (("--headline", args.headline), ("--cta", args.cta), ("--subhead", args.subhead)):
         if value is not None:
             findings.extend(findings_for_text(value, label))
             scanned += 1
 
-    if scanned == 0:
+    if scanned == 0 and not errors:
         print("check-copy: 没有可检查目标(无文件且未给 --headline/--cta/--subhead)——没能检查",
               file=sys.stderr)
         return 2
 
     for f in findings:
         print("%s: [%s] %s" % (f["where"], f["rule"], f["message"]))
+    if errors:
+        _print_scan_errors("copy", errors)
+        return 2
     if not findings:
         print("扫描 %d 个目标:未命中模板句与 em-dash 滥用(句型读作具体)。" % scanned)
         return 0
