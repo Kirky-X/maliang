@@ -8,7 +8,7 @@
 
 ## ✨ 功能特性
 
-**14 个子命令**覆盖全生命周期（完整路由表见 [SKILL.md](SKILL.md)）：
+**15 个子命令**覆盖全生命周期（完整路由表见 [SKILL.md](SKILL.md)）：
 
 | 子命令 | 阶段 | 功能 |
 | ------ | ---- | ---- |
@@ -100,7 +100,7 @@ maliang/
 ├── SKILL.md                 # 入口：13 子命令路由 + meta 加载时序 + 失败模式 + 禁止事项
 ├── skill.json               # 元数据（MIT）
 ├── references/
-│   ├── commands/            # 14 份子命令流程文档 + 2 份附属文档（design-md-advanced / preview-checklist）
+│   ├── commands/            # 15 份子命令流程文档 + 2 份附属文档（design-md-advanced / preview-checklist）
 │   ├── meta/                # 规范层：token / principles / ux-rules / lifecycle / accessibility …
 │   │                        #   含 web-interface-guidelines.md 快照（钉定信息见文件头部）
 │   │                        #   + source-hygiene.md（来源卫生）/ visual-symptoms.md（症状诊断）

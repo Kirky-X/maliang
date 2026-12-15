@@ -148,15 +148,19 @@ class TestReactGenerationEntry(unittest.TestCase):
                       "禁止事项", "复制粘贴型", "Astryx", "决策账本"):
             self.assertIn(token, text, "draw-react.md 缺少关键节: %s" % token)
 
-    def test_skill_md_routes_draw_react_and_counts_14(self):
+    def test_skill_md_routes_draw_react_and_counts_15(self):
         text = _read(SKILL_MD)
         self.assertIn("draw-react.md", text, "SKILL.md 路由表缺 draw-react 行")
         self.assertNotIn("十三个子命令", text, "SKILL.md 仍有旧计数「十三个子命令」")
-        self.assertIn("十四个子命令", text, "SKILL.md 缺「十四个子命令」计数")
+        self.assertIn("references/commands/icon.md", text)
+        self.assertNotIn("十四个子命令", text)
+        self.assertIn("十五个子命令", text, "SKILL.md 缺「十五个子命令」计数")
 
-    def test_readme_counts_14_subcommands(self):
+    def test_readme_counts_15_subcommands(self):
         text = _read(README_MD)
-        self.assertIn("14 个子命令", text, "README.md 缺「14 个子命令」计数")
+        self.assertIn("references/commands/icon.md", text)
+        self.assertNotIn("14 个子命令", text)
+        self.assertIn("15 个子命令", text, "README.md 缺「15 个子命令」计数")
         self.assertNotIn("13 个子命令", text, "README.md 仍有旧计数「13 个子命令」")
         self.assertIn("draw-react", text, "README.md 缺 draw-react 功能行")
 

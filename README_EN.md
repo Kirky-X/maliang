@@ -8,7 +8,7 @@ English | [中文](README.md)
 
 ## ✨ Features
 
-**14 subcommands** covering the full lifecycle (full routing table in [SKILL.md](SKILL.md)):
+**15 subcommands** covering the full lifecycle (full routing table in [SKILL.md](SKILL.md)):
 
 | Subcommand | Stage | Function |
 | ---------- | ----- | -------- |
@@ -100,7 +100,7 @@ maliang/
 ├── SKILL.md                 # Entry: 13-subcommand router + meta load order + failure modes + prohibitions
 ├── skill.json               # Metadata (MIT)
 ├── references/
-│   ├── commands/            # 14 subcommand workflow docs + 2 auxiliary docs (design-md-advanced / preview-checklist)
+│   ├── commands/            # 15 subcommand workflow docs + 2 auxiliary docs (design-md-advanced / preview-checklist)
 │   ├── meta/                # Spec layer: token / principles / ux-rules / lifecycle / accessibility …
 │   │                        #   incl. web-interface-guidelines.md snapshot (pin info in the file header)
 │   │                        #   + source-hygiene.md (source hygiene) / visual-symptoms.md (symptom diagnosis)
