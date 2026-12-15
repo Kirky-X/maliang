@@ -56,7 +56,8 @@ def main(argv=None):
 背景:静态解析只能看到默认态的 color×background 组合;按钮悬停后文字色被
 抽掉、次要按钮 hover 继承主色填充这类「静态通过、悬停失败」的问题,只有把
 鼠标真的移上去读计算样式才看得见。本脚本用本机 Chrome/Chromium 的 DevTools
-协议实测每个交互元素的 default / hover / focus 三态。
+协议实测当前文档交互元素的 default / hover / focus 三态。焦点只取真 Tab
+到达且 activeElement 仍是同一元素时的读数，程序聚焦不能抵作证据。
 
 阈值:无直接文字的图形控件(icon-only)3:1(WCAG 1.4.11 非文本对比度);
 文本按字号/字重 4.5:1 或 3:1(≥24px 或 ≥18.66px 且 ≥700)。豁免:原生
@@ -93,18 +94,20 @@ EXIT_UNMEASURED = 2
 VIEWPORT_DEFAULT = "1280x900"
 TIMEOUT_DEFAULT_MS = 60000
 
-# 候选交互元素(与 verify_states.mjs 的 handles 一致)
+# 当前可见的原生交互、常见自定义控件和显式 Tab 入口。
 CANDIDATE_SELECTOR = (
-    'button, a[href], input, select, textarea, [role="button"], [role="switch"]'
+    'button, a[href], input, select, textarea, [role="button"], [role="switch"], '
+    'details > summary:first-of-type, [contenteditable="true"], '
+    '[contenteditable="plaintext-only"], [tabindex]:not([tabindex^="-"])'
 )
 
 # 三态读取:按元素性质返回是否豁免、是否图形控件、前景/背景色(canvas 回读,
 # oklch/color-mix 也能拿到 rgba)、字号字重与报告标签。
 # 背景沿祖先链回溯,遇渐变/图片背景判为「不可知」(bgUnknown),不猜。
 READ_JS = r"""
-(sel) => {
-  const el = document.querySelector(sel);
-  if (!el) return null;
+(id) => {
+  const el = window.__maliangStates?.elements[id];
+  if (!el?.isConnected) return null;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 1;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -124,7 +127,7 @@ READ_JS = r"""
   const type = (el.getAttribute('type') || '').toLowerCase();
   const role = el.getAttribute('role') || '';
   const isToggle = tag === 'INPUT' && (type === 'checkbox' || type === 'radio');
-  const isDisabled = el.disabled === true || el.getAttribute('aria-disabled') === 'true';
+  const isDisabled = el.matches(':disabled') || !!el.closest('[aria-disabled="true"]');
   const skip = isToggle || role === 'switch' || parseFloat(cs.opacity) === 0 || isDisabled;
 
   // 有效背景:自身背景透明则沿祖先链找第一个不透明层;途中遇渐变/图片 → 不可知。
@@ -147,7 +150,7 @@ READ_JS = r"""
   const fg = toRgba(cs.color);
   const graphical = ![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
   return {
-    skip, graphical, bgUnknown, fg, bg,
+    skip, graphical, bgUnknown, fg, bg, focused: document.activeElement === el,
     label: (el.textContent || el.value || el.getAttribute('aria-label') || '')
       .trim().replace(/\s+/g, ' ').slice(0, 18),
     px: parseFloat(cs.fontSize),
@@ -157,38 +160,92 @@ READ_JS = r"""
 }
 """
 
-# 收集候选:可见 + nth-child 路径定位 + 视口中心坐标(供真实鼠标悬停)
+# 固定当前页面的元素身份：动态重排后不把同一 CSS 路径上的别的元素当证据。
 COLLECT_JS = r"""
 () => {
+  const audit = { elements: [], byElement: new Map(), keys: new WeakMap(), nextKey: 0 };
+  window.__maliangStates = audit;
   const path = (el) => {
     const parts = [];
-    for (let n = el; n && n.nodeType === 1 && n !== document.documentElement; n = n.parentElement) {
+    for (let n = el; n.parentElement && n !== document.documentElement; n = n.parentElement) {
       const i = [...n.parentElement.children].indexOf(n) + 1;
-      parts.unshift(n.tagName.toLowerCase() + ':nth-child(' + i + ')');
+      parts.unshift(n.localName + ':nth-child(' + i + ')');
     }
     return parts.join(' > ');
   };
   const visible = (el) => {
+    if (el.closest('[hidden], [inert]')) return false;
+    if (el.checkVisibility && !el.checkVisibility({opacityProperty: true, visibilityProperty: true}))
+      return false;
     const cs = getComputedStyle(el), r = el.getBoundingClientRect();
-    return cs.display !== 'none' && cs.visibility !== 'hidden' && parseFloat(cs.opacity) !== 0
-      && r.width > 0 && r.height > 0 && !el.closest('[hidden]');
+    return cs.visibility === 'visible' && parseFloat(cs.opacity) !== 0 && r.width > 0 && r.height > 0;
   };
+  const modals = [...document.querySelectorAll('dialog:modal')];
+  const modal = modals.length === 1 ? modals[0] : null;
+  const composites = '[role="tablist"],[role="menu"],[role="menubar"],[role="listbox"],'
+    + '[role="grid"],[role="tree"],[role="toolbar"],[role="radiogroup"]';
+  const radioGroups = new Map();
   const out = [];
-  const seen = new Set();
   for (const el of document.querySelectorAll(%s)) {
-    if (!visible(el)) continue;
-    el.scrollIntoView({ block: 'center', inline: 'center' });
-    const sel = path(el);
-    if (seen.has(sel)) continue;
-    seen.add(sel);
-    const r = el.getBoundingClientRect();
-    out.push({ sel, tag: el.tagName.toLowerCase(), x: r.left + r.width / 2, y: r.top + r.height / 2 });
-    if (out.length >= 300) break;
+    if (!visible(el) || (modal && !modal.contains(el))) continue;
+    const id = out.length;
+    const disabled = el.matches(':disabled') || !!el.closest('[aria-disabled="true"]');
+    const roving = el.getAttribute('tabindex') === '-1' && !!el.closest(composites);
+    let goal = disabled || roving ? null : id;
+    if (goal !== null && el.matches('input[type="radio"][name]') && el.name) {
+      const form = el.form || document;
+      if (!radioGroups.has(form)) radioGroups.set(form, new Map());
+      const groups = radioGroups.get(form);
+      if (!groups.has(el.name)) groups.set(el.name, id);
+      goal = groups.get(el.name);
+    }
+    audit.elements.push(el);
+    audit.byElement.set(el, id);
+    out.push({ id, goal, sel: path(el), label: (el.getAttribute('aria-label') || el.textContent
+      || el.value || el.localName).trim().replace(/\s+/g, ' ').slice(0, 36) });
   }
-  return out;
+  return { candidates: out, ambiguousModal: modals.length > 1 };
 }
 """ % json.dumps(CANDIDATE_SELECTOR)
 
+TAB_STATE_JS = r"""
+() => {
+  const a = window.__maliangStates, el = document.activeElement;
+  if (!a) return null;
+  const outside = !document.hasFocus();
+  const atRoot = !el || el === document.documentElement || el === document.body;
+  if (el && !a.keys.has(el)) a.keys.set(el, ++a.nextKey);
+  return {
+    outside, atRoot, key: el ? a.keys.get(el) : 0,
+    candidate: a.byElement.has(el) ? a.byElement.get(el) : null,
+    nested: !!el && (el.matches('iframe, frame, object, embed') || !!el.shadowRoot?.activeElement)
+  };
+}
+"""
+
+HOVER_POINT_JS = r"""
+(id) => {
+  const el = window.__maliangStates?.elements[id];
+  if (!el?.isConnected) return null;
+  el.scrollIntoView({block: 'center', inline: 'center'});
+  const r = el.getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+}
+"""
+
+# 仅用于说明为何失败，程序聚焦不能补作 Tab 证据。
+PROGRAMMATIC_FOCUS_JS = r"""
+(id) => {
+  const el = window.__maliangStates?.elements[id];
+  if (!el?.isConnected || !el.getClientRects().length || el.matches(':disabled')
+      || el.closest('[inert], [aria-disabled="true"]')) return null;
+  if (typeof el.focus !== 'function') return false;
+  el.focus({preventScroll: true});
+  const obtained = document.activeElement === el;
+  if (obtained) el.blur();
+  return obtained;
+}
+"""
 # 悬停/聚焦是瞬时的,过渡与动画会拖慢读数 —— 注入后强制关闭(只影响本次临时测量)
 FREEZE_CSS = "*,*::before,*::after{transition:none!important;animation:none!important}"
 
@@ -503,32 +560,148 @@ def parse_viewport(value):
     return int(m.group(1)), int(m.group(2))
 
 
-def measure_file(session, path, dark=False, viewport=(1280, 900), timeout_ms=TIMEOUT_DEFAULT_MS):
-    """测一个文件的 default/hover/focus 三态,返回结果 dict(不抛业务异常)。"""
-    deadline = time.time() + timeout_ms / 1000.0
-    result = {
-        "file": path, "status": "measured", "reason": "",
+def _state_result(path):
+    return {
+        "file": path, "status": "unmeasured", "reason": "",
         "candidates": 0, "checked": 0, "skipped": [], "fails": [],
+        "keyboard": {
+            "status": "unmeasured", "reason": "", "expected": 0, "reached": 0,
+            "steps": 0, "findings": [],
+        },
     }
 
-    def _remaining(default=10.0):
-        return max(0.5, min(default, deadline - time.time()))
+
+def _record_state(result, candidate, state, read, error=None):
+    sel = candidate["sel"]
+    if read is None or (state == "focus" and not read["focused"]):
+        result["skipped"].append("%s(%s) 没能读取该状态%s" % (
+            sel, state, ": %s" % error if error else ""))
+        return False
+    if read["skip"]:
+        return True   # WCAG 对比度豁免不等于键盘可达豁免
+    if read["bgUnknown"] or not read["fg"] or not read["bg"]:
+        result["skipped"].append("%s(%s) 背景含渐变/图像或颜色不可解析,未测量" %
+                                 (read["label"] or sel, state))
+        return False
+    need = needed_ratio(read["px"] or 16.0, read["bold"], read["graphical"])
+    ratio = contrast_ratio(read["fg"], read["bg"])
+    result["checked"] += 1
+    if ratio < need:
+        result["fails"].append({
+            "selector": sel, "state": state, "label": read["label"] or candidate["label"],
+            "ratio": round(ratio, 2), "need": need, "fg": read["fg"][:3], "bg": read["bg"][:3],
+        })
+    return True
+
+
+def _measure_keyboard(session, candidates, result, deadline, remaining, ambiguous_modal):
+    report = result["keyboard"]
+    expected = {c["goal"] for c in candidates if c["goal"] is not None}
+    report["expected"] = len(expected)
+    if ambiguous_modal or not expected:
+        report["reason"] = "有多个模态，当前键盘范围不明" if ambiguous_modal else "没有独立的 Tab 目标"
+        return
+
+    initial, err = session.evaluate_fn(TAB_STATE_JS, timeout=remaining())
+    if initial is None:
+        report["reason"] = err or "无法读取起始焦点"
+        return
+
+    # 页面若先 autofocus，不把首次扫到页尾误认为已测过页首。必须观察一轮从页首到
+    # 页尾的遍历，或已经真实到达所有目标。重复焦点且无浏览器边界算未测，不猜缺失。
+    at_start = initial["atRoot"] and not initial["outside"]
+    reached = set()
+    current_pass = set()
+    complete = False
+    focus_reads = True
+    key = {"key": "Tab", "code": "Tab", "windowsVirtualKeyCode": 9, "nativeVirtualKeyCode": 9}
+    reason = "Tab 测量超过时间预算"
+    while time.monotonic() < deadline:
+        for phase in ("keyDown", "keyUp"):
+            session.call("Input.dispatchKeyEvent", dict(key, type=phase), timeout=remaining())
+        report["steps"] += 1
+        state, err = session.evaluate_fn(TAB_STATE_JS, timeout=remaining())
+        if state is None:
+            reason = err or "无法读回 Tab 后的焦点"
+            break
+        if state["outside"]:
+            if at_start:
+                complete = True
+                break
+            if initial["outside"] and not current_pass:
+                reason = "浏览器未将 Tab 送入页面"
+                break
+            at_start = True
+            current_pass.clear()
+            continue
+        if state["nested"]:
+            reason = "焦点进入内嵌文档或 Shadow DOM，须单独验收"
+            break
+        if state["key"] in current_pass:
+            reason = "Tab 重复落在已访问焦点，无法证实完整遍历"
+            break
+        current_pass.add(state["key"])
+        if state["candidate"] is not None:
+            candidate = candidates[state["candidate"]]
+            goal = candidate["goal"]
+            if goal is not None and goal not in reached:
+                read, err = session.evaluate_fn(READ_JS, candidate["id"], timeout=remaining())
+                if read is None or not read["focused"]:
+                    reason = "Tab 后焦点已变化，未能读取目标焦点态"
+                    break
+                reached.add(goal)
+                report["reached"] = len(reached)
+                if not _record_state(result, candidate, "focus", read, err):
+                    focus_reads = False
+                if reached == expected:
+                    complete = True
+                    break
+
+    if not complete:
+        report["reason"] = reason
+        return
+
+    stale = False
+    for candidate_id in sorted(expected - reached):
+        if time.monotonic() >= deadline:
+            stale = True
+            break
+        candidate = candidates[candidate_id]
+        obtained, _ = session.evaluate_fn(PROGRAMMATIC_FOCUS_JS, candidate["id"], timeout=remaining())
+        if obtained is None:
+            stale = True
+            continue
+        report["findings"].append({
+            "code": "tab-unreachable", "selector": candidate["sel"], "label": candidate["label"],
+            "programmatic_focus": obtained,
+        })
+    if stale or not focus_reads:
+        report["reason"] = ("部分 Tab 目标已变化或诊断超时" if stale
+                            else "部分真实焦点态对比度未能测量")
+    else:
+        report["status"] = "fail" if report["findings"] else "measured"
+
+
+def measure_file(session, path, dark=False, viewport=(1280, 900), timeout_ms=TIMEOUT_DEFAULT_MS):
+    """现场用真 Tab 取焦点态；未完成的键盘路径不是通过。"""
+    deadline = time.monotonic() + timeout_ms / 1000.0
+    result = _state_result(path)
+
+    def remaining(default=10.0):
+        return max(0.2, min(default, deadline - time.monotonic()))
 
     session.call("Emulation.setDeviceMetricsOverride", {
         "width": viewport[0], "height": viewport[1], "deviceScaleFactor": 1, "mobile": False,
-    }, timeout=_remaining())
+    }, timeout=remaining())
     if dark:
         session.call("Emulation.setEmulatedMedia", {
             "features": [{"name": "prefers-color-scheme", "value": "dark"}],
-        }, timeout=_remaining())
+        }, timeout=remaining())
 
-    url = "file://" + os.path.abspath(path)
-    try:
-        session.navigate(url, timeout=_remaining(20.0))
-    except CDPError as exc:
-        result["status"] = "unmeasured"
-        result["reason"] = "页面加载失败: %s" % exc
+    if not session.navigate(pathlib.Path(path).resolve().as_uri(), timeout=remaining(20.0)):
+        result["reason"] = "页面加载未完成"
         return result
+    session.call("Page.bringToFront", timeout=remaining())
 
     if dark:
         # 页面用 [data-theme] 约定时同步属性(纯 media 方案已由 Emulation 覆盖)
@@ -539,86 +712,63 @@ def measure_file(session, path, dark=False, viewport=(1280, 900), timeout_ms=TIM
             raw = ""
         if "[data-theme" in raw:
             session.evaluate(
-                "document.documentElement.setAttribute('data-theme','dark')", timeout=_remaining())
+                "document.documentElement.setAttribute('data-theme','dark')", timeout=remaining())
 
     session.evaluate(
         "(() => { const s=document.createElement('style'); s.textContent=%s;"
         " document.head && document.head.appendChild(s); return true; })()" % json.dumps(FREEZE_CSS),
-        timeout=_remaining())
-    session.evaluate("document.fonts && document.fonts.ready.then(() => true)", timeout=_remaining())
+        timeout=remaining())
+    session.evaluate("document.fonts && document.fonts.ready.then(() => true)", timeout=remaining())
 
-    candidates, err = session.evaluate_fn(COLLECT_JS, timeout=_remaining())
-    if candidates is None:
-        result["status"] = "unmeasured"
+    scope, err = session.evaluate_fn(COLLECT_JS, timeout=remaining())
+    if scope is None:
         result["reason"] = "候选元素收集失败: %s" % err
         return result
+    candidates = scope["candidates"]
     result["candidates"] = len(candidates)
     if not candidates:
-        result["status"] = "unmeasured"
         result["reason"] = "页面没有可见的交互元素,无可测量目标"
         return result
 
-    for cand in candidates:
-        if time.time() > deadline:
+    try:
+        _measure_keyboard(session, candidates, result, deadline, remaining, scope["ambiguousModal"])
+    except (CDPError, OSError) as exc:
+        result["keyboard"]["reason"] = "设备未能完成 Tab 验证: %s" % exc
+    # 键盘遍历后再测默认/悬停，避免前面的鼠标操作切换 :focus-visible 的输入模态。
+    session.evaluate("document.activeElement?.blur()", timeout=remaining())
+    for candidate in candidates:
+        if time.monotonic() >= deadline:
             result["skipped"].append("测量预算耗尽,剩余候选未测")
+            result["reason"] = "部分元素态未测"
             break
-        sel = cand["sel"]
-        default_read, err = session.evaluate_fn(READ_JS, sel, timeout=_remaining())
-        if default_read is None:
-            result["skipped"].append("%s 读取失败(元素可能在交互后消失)" % sel)
+        session.call("Input.dispatchMouseEvent", {
+            "type": "mouseMoved", "x": 0, "y": 0, "button": "none",
+        }, timeout=remaining())
+        read, err = session.evaluate_fn(READ_JS, candidate["id"], timeout=remaining())
+        if read is None:
+            _record_state(result, candidate, "default", read, err)
+            result["reason"] = "部分元素态未测"
             continue
-        if default_read.get("skip"):
-            result["skipped"].append("%s 豁免(disabled/toggle/opacity:0)" % (default_read.get("label") or sel))
+        if read["skip"]:
             continue
+        _record_state(result, candidate, "default", read)
+        point, err = session.evaluate_fn(HOVER_POINT_JS, candidate["id"], timeout=remaining())
+        if point is None:
+            _record_state(result, candidate, "hover", None, err)
+            result["reason"] = "部分元素态未测"
+            continue
+        session.call("Input.dispatchMouseEvent", dict(point, type="mouseMoved", button="none"),
+                     timeout=remaining())
+        read, err = session.evaluate_fn(READ_JS, candidate["id"], timeout=remaining())
+        _record_state(result, candidate, "hover", read, err)
+        if read is None:
+            result["reason"] = "部分元素态未测"
 
-        for state in ("default", "hover", "focus"):
-            if state == "hover":
-                session.call("Input.dispatchMouseEvent", {
-                    "type": "mouseMoved", "x": cand["x"], "y": cand["y"], "button": "none",
-                }, timeout=_remaining())
-                time.sleep(0.06)
-            elif state == "focus":
-                session.call("Input.dispatchMouseEvent", {
-                    "type": "mouseMoved", "x": 0, "y": 0, "button": "none",
-                }, timeout=_remaining())
-                session.evaluate_fn(
-                    "(sel) => { const el = document.querySelector(sel); if (el && el.focus) el.focus(); return true; }",
-                    sel, timeout=_remaining())
-
-            if state == "default":
-                read, read_err = default_read, None
-            else:
-                read, read_err = session.evaluate_fn(READ_JS, sel, timeout=_remaining())
-            if read is None:
-                result["skipped"].append(
-                    "%s(%s) 读取失败: %s" % (default_read.get("label") or sel, state, read_err))
-                break
-            if read.get("skip"):
-                result["skipped"].append("%s 豁免(disabled/toggle/opacity:0)" % (read.get("label") or sel))
-                break
-            if read.get("bgUnknown") or not read.get("fg") or not read.get("bg"):
-                result["skipped"].append(
-                    "%s(%s) 背景含渐变/图像或颜色不可解析,未测量" % (read.get("label") or sel, state))
-                continue
-
-            need = needed_ratio(read.get("px") or 16.0, bool(read.get("bold")), bool(read.get("graphical")))
-            ratio = contrast_ratio(read["fg"], read["bg"])
-            result["checked"] += 1
-            if ratio < need:
-                result["fails"].append({
-                    "selector": sel, "state": state,
-                    "label": read.get("label") or sel,
-                    "ratio": round(ratio, 2), "need": need,
-                    "fg": read["fg"][:3], "bg": read["bg"][:3],
-                })
-
-        # 每轮状态测完把焦点与悬停还原,避免污染下一个元素
-        session.evaluate_fn(
-            "(sel) => { const el = document.querySelector(sel); if (el && el.blur) el.blur(); return true; }",
-            sel, timeout=_remaining())
-
-    if result["checked"] == 0 and result["fails"] == []:
-        result["status"] = "unmeasured"
+    if result["keyboard"]["status"] == "unmeasured":
+        result["reason"] = result["keyboard"]["reason"]
+    if not result["reason"] and (result["checked"] or result["keyboard"]["findings"]):
+        result["status"] = "measured"
+    elif not result["reason"]:
         result["reason"] = "0 个元素态可比对(候选全部豁免或背景不可知),未测量不得记为通过"
     return result
 
@@ -721,7 +871,7 @@ def _main_capture(argv=None):
 
 def _main_states(argv=None):
     parser = argparse.ArgumentParser(
-        description="真浏览器状态态 WCAG 对比度门禁(default/hover/focus 三态实测;"
+        description="真浏览器三态 WCAG 对比度和 Tab 可达门禁(default/hover/focus;"
                     "退出码见 scripts/EXIT-CODES.md)"
     )
     parser.add_argument("target", help="HTML 文件或目录")
@@ -777,9 +927,11 @@ def _main_states(argv=None):
                 results.append(measure_file(
                     session, path, dark=args.dark, viewport=args.viewport,
                     timeout_ms=args.timeout))
-            except CDPError as exc:
-                results.append({"file": path, "status": "unmeasured", "reason": str(exc),
-                                "candidates": 0, "checked": 0, "skipped": [], "fails": []})
+            except (CDPError, OSError) as exc:
+                stopped = _state_result(path)
+                stopped["reason"] = str(exc)
+                stopped["keyboard"]["reason"] = str(exc)
+                results.append(stopped)
     finally:
         if session:
             session.close()
@@ -788,17 +940,18 @@ def _main_states(argv=None):
     unmeasured = [r for r in results if r["status"] != "measured"]
     checked = sum(r["checked"] for r in results)
     fails = [f for r in results for f in r["fails"]]
+    keyboard_fails = [f for r in results for f in r["keyboard"]["findings"]]
 
     if args.format == "json":
         print(json.dumps({
-            "status": "unmeasured" if unmeasured else ("fail" if fails else "ok"),
+            "status": "unmeasured" if unmeasured else ("fail" if fails or keyboard_fails else "ok"),
             "checked": checked,
             "results": [
                 {
                     "file": os.path.relpath(r["file"], os.path.dirname(target)) if os.path.isdir(target) else os.path.basename(r["file"]),
                     "status": r["status"], "reason": r["reason"],
                     "candidates": r["candidates"], "checked": r["checked"],
-                    "skipped": r["skipped"][:20], "fails": r["fails"],
+                    "skipped": r["skipped"][:20], "fails": r["fails"], "keyboard": r["keyboard"],
                 }
                 for r in results
             ],
@@ -810,8 +963,12 @@ def _main_states(argv=None):
             rel = os.path.relpath(r["file"], os.path.dirname(target)) if os.path.isdir(target) else os.path.basename(r["file"])
             if r["status"] != "measured":
                 print("UNMEASURED %s —— %s" % (rel, r["reason"]))
-                continue
             print("%s: %d 个可比对元素态(候选 %d)" % (rel, r["checked"], r["candidates"]))
+            kb = r["keyboard"]
+            print("   Tab: %d/%d 个目标实际到达(%s)" % (kb["reached"], kb["expected"], kb["status"]))
+            for f in kb["findings"]:
+                print("   [ERROR] Tab 不可达: %s  %s(程序聚焦%s)" %
+                      (f["label"], f["selector"], "可用" if f["programmatic_focus"] else "无效"))
             for skip in r["skipped"][:8]:
                 print("   - 跳过: " + skip)
             for f in r["fails"]:
@@ -819,14 +976,14 @@ def _main_states(argv=None):
                       % (f["state"], f["label"], f["ratio"], f["need"],
                          _fmt_rgb(f["fg"]), _fmt_rgb(f["bg"]), f["selector"]))
         print("")
-        print("合计: %d 个元素态已测量,%d 处低于 WCAG AA,%.1fs"
-              % (checked, len(fails), time.time() - started))
+        print("合计: %d 个元素态已测量,%d 处低于 WCAG AA,%d 处 Tab 不可达,%.1fs"
+              % (checked, len(fails), len(keyboard_fails), time.time() - started))
 
     if unmeasured:
         if args.format == "text":
             print("判定: UNMEASURED —— 部分目标没能检查,不得记为通过(退出码 2)")
         return EXIT_UNMEASURED
-    if fails:
+    if fails or keyboard_fails:
         return EXIT_FINDINGS
     return EXIT_OK
 

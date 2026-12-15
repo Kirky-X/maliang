@@ -6,8 +6,10 @@ hover-fail fixture 必须被拒绝、all-pass fixture 必须通过。
 
 import contextlib
 import io
+import json
 import os
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(__file__))
@@ -113,6 +115,96 @@ class TestBrowserGates(unittest.TestCase):
         self.assertGreaterEqual(payload["checked"], 3)
         self.assertTrue(any(f["state"] == "hover" for r in payload["results"] for f in r["fails"]))
 
+    def run_keyboard_fixture(self, markup, options=()):
+        with tempfile.TemporaryDirectory(prefix="maliang-keyboard-") as root:
+            path = os.path.join(root, "fixture.html")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write('<!doctype html><html lang="en"><meta charset="utf-8">'
+                         '<style>body{color:#000;background:#fff}button{color:#000;background:#fff}</style>'
+                         '<body>' + markup + '</body></html>')
+            code, out = run_main([path, "--format", "json", *options])
+            report = json.loads(out)
+            self.assertTrue(report.get("results"), out)
+            return code, report, report["results"][0]
+
+    def test_native_button_is_reached_without_custom_handler(self):
+        code, report, file = self.run_keyboard_fixture('<button type="button">Continue</button>')
+        self.assertEqual(code, 0, report)
+        self.assertEqual(file["keyboard"]["expected"], 1)
+        self.assertEqual(file["keyboard"]["reached"], 1)
+        self.assertEqual(file["checked"], 3)
+
+    def test_cannot_substitute_programmatic_focus_for_tab(self):
+        code, report, file = self.run_keyboard_fixture(
+            '<button>First</button><button tabindex="-1">Not in Tab order</button>'
+            '<div role="button">Fake button</div><button>Last</button>')
+        self.assertEqual(code, 1, report)
+        self.assertEqual(report["status"], "fail")
+        self.assertEqual(file["keyboard"]["reached"], 2)
+        self.assertEqual(file["keyboard"]["expected"], 4)
+        self.assertEqual({f["label"]: f["programmatic_focus"]
+                          for f in file["keyboard"]["findings"]},
+                         {"Not in Tab order": True, "Fake button": False})
+        self.assertEqual({f["code"] for f in file["keyboard"]["findings"]}, {"tab-unreachable"})
+
+    def test_true_keyboard_reads_focus_visible_color(self):
+        code, report, file = self.run_keyboard_fixture(
+            '<style>button:focus-visible{color:#ddd}</style><button>Save focus</button>')
+        self.assertEqual(code, 1, report)
+        self.assertEqual([f["state"] for f in file["fails"]], ["focus"])
+        self.assertEqual(file["keyboard"]["reached"], 1)
+
+    def test_cycles_past_autofocus_to_measure_first_control(self):
+        code, report, file = self.run_keyboard_fixture('<button>First</button><button autofocus>Last</button>')
+        self.assertEqual(code, 0, report)
+        self.assertEqual(file["keyboard"]["reached"], 2)
+        self.assertGreater(file["keyboard"]["steps"], 2)
+
+    def test_guarded_page_cannot_pass_on_default_and_hover(self):
+        code, report, file = self.run_keyboard_fixture(
+            '<button>First</button><button>Second</button><script>'
+            'addEventListener("keydown",e=>{if(e.key==="Tab")e.preventDefault()});</script>')
+        self.assertEqual(code, 2, report)
+        self.assertEqual(report["status"], "unmeasured")
+        self.assertEqual(file["keyboard"]["reached"], 0)
+        self.assertGreater(file["checked"], 0)
+        self.assertEqual(file["keyboard"]["findings"], [])
+
+    def test_radio_group_roving_peers_disabled_and_hidden_are_not_extra_tab_stops(self):
+        code, report, file = self.run_keyboard_fixture(
+            '<fieldset disabled><button>Disabled by ancestor</button></fieldset>'
+            '<div inert><button>Inert</button></div><div hidden><button>Hidden</button></div>'
+            '<div role="tablist"><button role="tab" tabindex="0">First tab</button>'
+            '<button role="tab" tabindex="-1">Inactive roving tab</button></div>'
+            '<input type="radio" name="group"><input type="radio" name="group" checked>')
+        self.assertEqual(code, 0, report)
+        self.assertEqual(file["keyboard"]["expected"], 2)
+        self.assertEqual(file["keyboard"]["reached"], 2)
+
+    def test_nested_context_is_not_guessed_through_focused_host(self):
+        code, report, file = self.run_keyboard_fixture(
+            '<button>First</button><iframe srcdoc="<button>Nested</button>"></iframe><button>Last</button>')
+        self.assertEqual(code, 2, report)
+        self.assertEqual(file["keyboard"]["reached"], 1)
+        self.assertIn("内嵌文档", file["keyboard"]["reason"])
+
+    def test_checks_controls_after_old_collection_limit(self):
+        code, report, file = self.run_keyboard_fixture(
+            ''.join('<button type="button">Control %d</button>' % i for i in range(301))
+            + '<button tabindex="-1">Last unreachable</button>')
+        self.assertEqual(code, 1, report)
+        self.assertEqual(file["keyboard"]["expected"], 302)
+        self.assertEqual(file["keyboard"]["reached"], 301)
+        self.assertEqual([f["label"] for f in file["keyboard"]["findings"]], ["Last unreachable"])
+
+    def test_keyboard_unmeasured_keeps_independent_contrast_findings(self):
+        code, report, file = self.run_keyboard_fixture(
+            '<style>button:hover{color:#ddd}</style><button>Hover fail</button><script>'
+            'addEventListener("keydown",e=>{if(e.key==="Tab")e.preventDefault()});</script>')
+        self.assertEqual(code, 2, report)
+        self.assertEqual([f["state"] for f in file["fails"]], ["hover"])
+
+
 
 if __name__ == "__main__":
-    unittest._main_states()
+    unittest.main()

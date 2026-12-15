@@ -62,7 +62,7 @@
 
 ### G07 · 焦点不可见 / 焦点只在鼠标下出现
 - **违反什么**:`outline: none` 未补替代焦点样式;或焦点环用 `:focus` 写,导致鼠标点击也弹出焦点环(应为 `:focus-visible`);或路由切换把焦点移到容器元素后视觉焦点环仍画在容器上。
-- **怎么判定**:Tab 实测 + `validate.py draw-md` 的 `aria-label` / 焦点相关检查。对应 ux-rules slug `focus-states`(ERROR)。
+- **怎么判定**:`verify.py states` 真 Tab + `document.activeElement` 证明可达，人工看焦点环、顺序和复合控件方向键；`validate.py draw-md` 只补查静态结构。原生控件由浏览器处理键盘，不要求另写键盘处理器。对应 ux-rules slug `focus-states`(ERROR)。
 - **怎么修**:2–4px 可见焦点环,`:focus-visible` 限定;程序性聚焦的容器抑制视觉环但保留焦点(`#page-title:focus { outline: none }`)。见 [`accessibility.md`](accessibility.md)。
 
 ### G08 · 触控目标缩水
@@ -82,7 +82,7 @@
 
 ### G31 · 状态态对比度未实测(CRITICAL)
 - **违反什么**:交互元素的 default / hover / focus 任一次态下,文本或图形对比度低于阈值(图形控件 3:1;文本 4.5:1,大文本 ≥ 24px 或 ≥ 18.66px 且 bold 取 3:1);或本轮**未实测**却记为通过(无浏览器时把 UNMEASURED 当 PASS)。
-- **怎么判定**:[`../../scripts/verify.py states`](../../scripts/verify.py states) 取三态真实计算样式,沿祖先链回溯有效背景;native checkbox/radio/switch 与 disabled / opacity:0 按 WCAG 1.4.3 / 1.4.11 豁免;退出码 2 / UNMEASURED 记「未判定」,不得记 PASS(§0 第 6 条)。对应 ux-rules slug `color-contrast`;执行位置见 [`../commands/preview.md`](../commands/preview.md) 第 4 节「校验强化」;坏 fixture(静态通过、hover 失败)在 tests/。
+- **怎么判定**:[`verify.py states`](../../scripts/verify.py) 取三态真实计算样式（焦点态只能取真 Tab 到达后的目标元素）,沿祖先链回溯有效背景;native checkbox/radio/switch 与 disabled / opacity:0 按 WCAG 1.4.3 / 1.4.11 豁免;退出码 2 / UNMEASURED 记「未判定」,不得记 PASS(§0 第 6 条)。对应 ux-rules slug `color-contrast`;执行位置见 [`../commands/preview.md`](../commands/preview.md) 第 4 节「校验强化」;坏 fixture(静态通过、hover 失败)在 tests/。
 - **怎么修**:调字色 / 底色或换对比更高的 token 组合,修复后重跑三态;未测的补测再交。
 
 ---
