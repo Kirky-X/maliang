@@ -170,6 +170,24 @@ class TestBrowserGates(unittest.TestCase):
         self.assertGreater(file["checked"], 0)
         self.assertEqual(file["keyboard"]["findings"], [])
 
+    def test_cancelled_tab_blurring_to_body_is_not_a_completed_cycle(self):
+        code, report, file = self.run_keyboard_fixture(
+            '<button>First</button><button>Second</button><script>'
+            'addEventListener("keydown", e => { if (e.key === "Tab" && e.target.tagName === "BUTTON") {'
+            'e.preventDefault(); e.target.blur(); } });</script>')
+        self.assertEqual(code, 2, report)
+        self.assertEqual(file["keyboard"]["reached"], 1)
+        self.assertEqual(file["keyboard"]["findings"], [])
+
+    def test_keyboard_trap_on_first_button_is_not_a_completed_cycle(self):
+        code, report, file = self.run_keyboard_fixture(
+            '<button>First</button><button>Second</button><script>'
+            'addEventListener("keydown", e => { if (e.key === "Tab" && e.target.tagName === "BUTTON") '
+            'e.preventDefault(); });</script>')
+        self.assertEqual(code, 2, report)
+        self.assertEqual(file["keyboard"]["reached"], 1)
+        self.assertEqual(file["keyboard"]["findings"], [])
+
     def test_radio_group_roving_peers_disabled_and_hidden_are_not_extra_tab_stops(self):
         code, report, file = self.run_keyboard_fixture(
             '<fieldset disabled><button>Disabled by ancestor</button></fieldset>'

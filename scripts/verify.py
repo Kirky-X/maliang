@@ -213,10 +213,17 @@ TAB_STATE_JS = r"""
   const a = window.__maliangStates, el = document.activeElement;
   if (!a) return null;
   const outside = !document.hasFocus();
+  // Full Chrome can leave document.hasFocus() true at the browser boundary.
+  // A cancelled Tab or a script-induced blur alone is not proof of a wrap.
+  const tabDefault = !!a.tabEvent && !a.tabEvent.defaultPrevented;
+  a.tabEvent = null;
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Tab') a.tabEvent = e;
+  }, {capture: true, once: true});
   const atRoot = !el || el === document.documentElement || el === document.body;
   if (el && !a.keys.has(el)) a.keys.set(el, ++a.nextKey);
   return {
-    outside, atRoot, key: el ? a.keys.get(el) : 0,
+    outside, atRoot, tabDefault, key: el ? a.keys.get(el) : 0,
     candidate: a.byElement.has(el) ? a.byElement.get(el) : null,
     nested: !!el && (el.matches('iframe, frame, object, embed') || !!el.shadowRoot?.activeElement)
   };
@@ -612,6 +619,8 @@ def _measure_keyboard(session, candidates, result, deadline, remaining, ambiguou
     at_start = initial["atRoot"] and not initial["outside"]
     reached = set()
     current_pass = set()
+    first_key = None
+    root_gap = False
     complete = False
     focus_reads = True
     key = {"key": "Tab", "code": "Tab", "windowsVirtualKeyCode": 9, "nativeVirtualKeyCode": 9}
@@ -633,10 +642,33 @@ def _measure_keyboard(session, candidates, result, deadline, remaining, ambiguou
                 break
             at_start = True
             current_pass.clear()
+            first_key = None
+            root_gap = False
             continue
         if state["nested"]:
             reason = "焦点进入内嵌文档或 Shadow DOM，须单独验收"
             break
+        # Full Chrome 到页尾时可退回 body 而不丢失文档焦点。必须先真实
+        # 访问控件，再经未被拦截的 Tab 回到根、接着闭环到首个控件，才认定遍历完成。
+        if state["atRoot"] and state["candidate"] is None:
+            if root_gap or not state.get("tabDefault") or (not current_pass and at_start):
+                reason = "Tab 未能确认浏览器边界"
+                break
+            if not at_start:  # 自动聚焦起步：只确认到达边界，尚未从页首完整遍历。
+                at_start = True
+                current_pass.clear()
+                first_key = None
+            else:
+                root_gap = True
+            continue
+        if root_gap:
+            if state["key"] == first_key and state.get("tabDefault"):
+                complete = True
+            else:
+                reason = "Tab 返回根节点后未能确认完整遍历"
+            break
+        if first_key is None:
+            first_key = state["key"]
         if state["key"] in current_pass:
             reason = "Tab 重复落在已访问焦点，无法证实完整遍历"
             break
