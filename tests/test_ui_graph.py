@@ -39,7 +39,7 @@ def _make_tree(root, home_action):
     root 限定为系统临时目录下的既有目录(realpath 校验),防路径逃逸。
     """
     base = Path(os.path.realpath(root))
-    if base.parent != Path(tempfile.gettempdir()):
+    if base.parent != Path(tempfile.gettempdir()).resolve():
         raise ValueError("fixture root 必须位于系统临时目录内: " + str(base))
     ui = base / "ui"
     setting = ui / "setting"

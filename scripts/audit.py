@@ -15,6 +15,8 @@ collect_files 的 _TELLS/_COPY 双份、evidence 的 run→run_evidence)。
 依赖: Python 3 标准库(无第三方依赖)。
 """
 
+from __future__ import annotations
+
 import sys
 
 _SUBCOMMANDS = ("tells", "copy", "claims", "structure-history",
