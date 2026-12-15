@@ -15,7 +15,7 @@ metadata:
 > **脚本调用约定**：`python3 scripts/…` 中的相对路径以**本 skill 的安装目录**为基准（CWD 假设）。
 > 在用户项目中执行时，一律以 `{SKILL_DIR}` 绝对路径调用，如 `python3 {SKILL_DIR}/scripts/ui-graph.py …`；`--target`/`--framework-file` 等输入参数显式指向用户项目路径，禁止把 skill 自带的 `examples/` 当作分析目标。
 
-十四个子命令覆盖 UIUX 全生命周期(研究→定义→设计→实现→验证→交付→迭代,总图见 [`references/meta/lifecycle.md`](references/meta/lifecycle.md)):design-md(创建 DESIGN.md,含领域探索与决策账本)→ redesign(改版现有 UI)→ explore(方向未定时多方案发散-比较-收敛)→ draw-md(页面级 UI markdown)· component(单组件 brief)→ preview(预览验证)→ critique(可用性评审)→ draw-harmony/draw-flutter/draw-element/draw-react(框架代码)→ ui-graph(UI 关系管理)· ip(IP 形象)/ip-handbook(IP 视觉手册)。
+十五个子命令覆盖 UIUX 全生命周期(研究→定义→设计→实现→验证→交付→迭代,总图见 [`references/meta/lifecycle.md`](references/meta/lifecycle.md)):design-md(创建 DESIGN.md,含领域探索与决策账本)→ redesign(改版现有 UI)→ explore(方向未定时多方案发散-比较-收敛)→ draw-md(页面级 UI markdown)· component(单组件 brief)· icon(UI 图标规格与交接)→ preview(预览验证)→ critique(可用性评审)→ draw-harmony/draw-flutter/draw-element/draw-react(框架代码)→ ui-graph(UI 关系管理)· ip(IP 形象)/ip-handbook(IP 视觉手册)。
 
 - **design-md**(上游)— 产出 prose-first 的 **DESIGN.md**(YAML token + Markdown 设计理由,Google Labs agent-first 格式)。支持"创建、应用、验证、导出"四个动作。解决"设计系统**是什么、为什么**"。
 - **redesign**(上游旁路)— 改版现有 UI,10 维审计(含 SEO 与追踪、产物一致性) + 保留规则。支持 Refresh / Restructure / Rebuild / Deslop 四模式。解决"**现有设计如何变好**"。
@@ -30,6 +30,8 @@ metadata:
 - **ip**(IP 形象)— 基于 DESIGN.md 调性构造 prompt,优先调用 text_to_image API 生成图片,fallback 输出结构化 prompt 文档。解决"项目 IP **形象怎么生**"。
 - **ip-handbook**(IP 视觉手册)— 8 模块产出规格(三视图/动作延展/表情包/字体/色彩/版式/周边物料/通用要求),2K 高清 3:4。解决"IP 视觉系统**怎么落地**"。
 
+- **icon**(独立入口)— 定 UI 图标的语义与呈现规格；选库、检索和取图交给羲之，不复制其资产逻辑。
+
 ## 子命令路由
 
 > 🔴 **CHECKPOINT**:无 DESIGN.md 时,严禁直接进入 draw-md / draw-* 下游子命令 —— 必须先走 design-md 建立设计系统,否则产出的 UI markdown 与框架代码无 token 可引用。
@@ -43,6 +45,7 @@ metadata:
 | 🔷 方向性微调(bolder 更大胆 / quieter 更安静 / distill 更精炼,保持视觉世界不变,redesign 轻档前置) | redesign | [`references/commands/redesign.md`](references/commands/redesign.md) |
 | 🔷 单个组件 brief(做个按钮 / 单个输入框 / toast 等单元素,8 状态硬门) | component | [`references/commands/component.md`](references/commands/component.md) |
 | 产出页面级 UI markdown(token 表 + 页面规格) | draw-md       | [`references/commands/draw-md.md`](references/commands/draw-md.md)     |
+| 图标规格 / 核对已有图标 / 取图交付 | icon | [`references/commands/icon.md`](references/commands/icon.md) |
 | 跨页面复用组件(导航栏 / dock)规格化         | draw-md       | [`references/commands/draw-md.md`](references/commands/draw-md.md)     |
 | 🔷 方向未定,先比较多套方案再定稿(布局/密度/人格/交互模型真不同,默认 3 至多 5) | explore | [`references/commands/explore.md`](references/commands/explore.md) |
 | 🔴 预览 UI markdown 效果(设备外壳 + Element)| preview       | [`references/commands/preview.md`](references/commands/preview.md)     |
@@ -57,6 +60,8 @@ metadata:
 | 🔷 生成 IP 视觉手册(三视图/动作/表情/字体/色彩/版式/周边) | ip-handbook | [`references/commands/ip-handbook.md`](references/commands/ip-handbook.md) |
 
 > 🔴 标记的行需先确认 draw-md 产出存在;preview/draw-* 无 UI markdown 输入时应在子命令流程内 fallback 引导用户回退到 draw-md。用户未指定目标框架时,draw-*(含 draw-react) 先查用户项目已有前端栈(有 → 跟随该栈并说明假设;无 → 按 [`framework/INDEX.md`](references/framework/INDEX.md)「运行时 × 组件源两级选型表」呈现候选——已装的排前,附适用场景与风险标记,**组件源由用户强制指定,skill 只提醒不得自动锁定**,指定结果回写 DESIGN.md 决策账本后进入;查询语义见 [`framework/adapter-contract.md`](references/framework/adapter-contract.md))。🔷 标记的行属新增能力,critique 需先有 preview 产出或可访问页面,ui-graph 需先有 draw-md 产出,ip/ip-handbook 需先有 DESIGN.md。
+
+先定主子命令再加载文档：每次只读该命令及其必要引用。默认只处理本命令的输入和交付物；需要跨命令时，通过明确产物交接，不自动执行下一步。单独处理图标走 icon，不进入整页设计、预览或框架实现。
 
 进入子命令后,按其流程文档执行。检查点、边界情形、交付核对清单均在各子命令文档内 —— **本路由器不含流程主体**。
 
@@ -127,6 +132,7 @@ metadata:
 | preview(验证交付) | [`numbered-gates.md`](references/meta/numbered-gates.md)(编号门禁 G01–G46,交付与否决层)、[`ai-tells.md`](references/meta/ai-tells.md)(豁免总则)、[`performance.md`](references/meta/performance.md) | [`token-provenance.md`](references/meta/token-provenance.md)(A 组溯源判定留痕)、[`ux-rules.md`](references/meta/ux-rules.md)、[`accessibility.md`](references/meta/accessibility.md)、[`content-guide.md`](references/meta/content-guide.md)、[`hardening.md`](references/meta/hardening.md)(生产化加固) |
 | critique(可用性深评) | [`surface-modes.md`](references/meta/surface-modes.md)、[`principles.md`](references/meta/principles.md) | [`accessibility.md`](references/meta/accessibility.md)、[`ux-rules.md`](references/meta/ux-rules.md)、[`day-two-blacklist.md`](references/meta/day-two-blacklist.md)(第四问·定义级 audit) |
 | draw-harmony/flutter/element | [`performance.md`](references/meta/performance.md)、[`accessibility.md`](references/meta/accessibility.md)、[`polish-craft.md`](references/meta/polish-craft.md)(微雕手艺,多数条目 web-only) | [`token.md`](references/meta/token.md)(命名回填)、[`ux-rules.md`](references/meta/ux-rules.md) |
+| icon(独立图标分支) | [图标流程](references/commands/icon.md) | 已有项目的图标规范；需核实资产时才读取羲之 |
 | ip / ip-handbook | [`product-reasoning.md`](references/meta/product-reasoning.md) | [`content-guide.md`](references/meta/content-guide.md) |
 
 > 元规则:[`rules-priority.md`](references/meta/rules-priority.md) 与 [`philosophy.md`](references/meta/philosophy.md) 是全阶段裁决层,冲突时优先于各阶段文档;[`lifecycle.md`](references/meta/lifecycle.md) 是全生命周期总图(七段×载体×检查点);[`theory-router.md`](references/meta/theory-router.md) 是理论判断辅助层(自动判阶 + 段×理论模型包 + 触发条件 + 复合规则),任何段需要用理论模型推理/归因/说服时按需加载,其详尽层 [`design-theory-models.md`](references/meta/design-theory-models.md) 只按锚点查、不全读;[`llm-behavior.md`](references/meta/llm-behavior.md) 在产出 > 2 屏的长文档时必读。

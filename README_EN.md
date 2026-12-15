@@ -15,6 +15,7 @@ English | [中文](README.md)
 | `design-md` | Define | Create/apply/validate/export a prose-first DESIGN.md (YAML tokens + design rationale, with persona/journey/JTBD user research) |
 | `redesign` | Iterate | Revamp existing UI: 9-dimension audit + Refresh / Restructure / Rebuild / Deslop (AI-slop removal) modes |
 | `component` | Design | Single-component brief (a button / a single input / toast and the like, 8-state hard gate), component flow instead of draw-md's page machinery |
+| `icon` | Asset handoff | [Specify or review UI icons](references/commands/icon.md); XiZhi handles lookup and retrieval |
 | `explore` | Define | When direction is undecided: diverge 3–5 genuinely different options → compare via preview renders → commit to the winner (see [explore.md](references/commands/explore.md)) |
 | `draw-md` | Design | Produce page-level hard-token UI markdown from DESIGN.md (colors/fonts/spacing all token-referenced) |
 | `preview` | Verify | Live preview with Element Plus / React (shadcn·Motif·Astryx) inside iOS/Android device shells |

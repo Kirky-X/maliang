@@ -15,6 +15,7 @@
 | `design-md` | 定义 | 创建/应用/验证/导出 prose-first 的 DESIGN.md（YAML token + 设计理由，含 persona/journey/JTBD 用户研究） |
 | `redesign` | 迭代 | 改版现有 UI：10 维审计 + Refresh / Restructure / Rebuild / Deslop（去 AI 味）四模式 |
 | `component` | 设计 | 单个组件 brief（做个按钮 / 单个输入框 / toast 等单元素，8 状态硬门），走组件流程替代 draw-md 页面机制 |
+| `icon` | 资产交接 | [UI 图标规格与核对](references/commands/icon.md)；查找与取图交给羲之，可独立运行 |
 | `explore` | 定义 | 方向未定时多方案发散-比较-收敛：实体化 3–5 个真不同方案 → preview 渲染比较 → 选定胜者（见 [explore.md](references/commands/explore.md)） |
 | `draw-md` | 设计 | 从 DESIGN.md 产出页面级硬 token UI markdown（颜色/字体/间距全引用 token） |
 | `preview` | 验证 | Element Plus / React（shadcn·Motif·Astryx）+ iOS/Android 设备外壳实时预览 |
