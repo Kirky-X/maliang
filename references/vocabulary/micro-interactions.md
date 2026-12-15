@@ -81,7 +81,7 @@
 - 所有交互元素必须实现 `micro-press-scale` + `micro-focus-ring`(强制,见 [`principles.md`](../meta/principles.md) 第 14 定律)
 - `micro-haptic` 仅移动端,且 vibration ≤ 50ms
 - `micro-cursor-custom` 慎用,会破坏无障碍(见 [`accessibility.md`](../meta/accessibility.md))
-- Loading 反馈:≤ 200ms 不显示,200ms-1s 用 spinner,> 1s 用 skeleton(见 [`principles.md`](../meta/principles.md) 第 14 定律)
+- Loading 反馈：按下先反馈；持续等待才显示，出现时机和长等待策略见 [Doherty 分档](../meta/ux-laws.md#doherty-阈值量化映射与降级阶梯)。
 - 入场**禁止** `ease-in` 类加速曲线(首帧可见延迟,像卡顿);入场一律用 ease-out `cubic-bezier(0.23, 1, 0.32, 1)`
 - **禁止**元素从 `scale(0)` 出现(突变突兀);从 `scale(0.95) + opacity: 0` 起步,popover / dropdown 从触发器原点缩放
 - 退场必须比入场**更快更轻**(时长约为入场的 60-80%,幅度更小)

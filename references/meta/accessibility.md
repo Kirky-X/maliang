@@ -104,7 +104,7 @@
 | 屏幕阅读器          | 图片必 `alt`(装饰性 `alt=""`),按钮必 `aria-label`(无文字时)          |
 | 表单标签            | `<label>` 关联或 `aria-label`,占位符不替代标签                          |
 | 跳转链接            | 页面首项 "Skip to main content",Tab 可聚焦                              |
-| 移动端热区          | 原生移动端(iOS/Android/鸿蒙)触摸目标 ≥ 44pt/48dp/44vp(平台规范);Web 最低 24×24 CSS px、推荐 44px(Touch CRITICAL,见 [`rules-priority.md`](./rules-priority.md);分层 slug 见 [`ux-rules.md`](./ux-rules.md) 第 5 节) |
+| 点击热区            | 按下面的目标平台口径测实际可点击区域，不能用可见图标、规格尺寸或模拟外壳替代 |
 | 焦点顺序            | DOM 顺序 = 视觉顺序,不靠 `tabindex` 正整数手动调                       |
 | 动态内容            | `aria-live="polite"`(通知)/ `aria-live="assertive"`(错误)            |
 | 焦点归还            | 无用户操作不得移动焦点;唯一例外:焦点元素消失且用户正以方向键等离散输入导航时,把焦点移至相邻剩余项——焦点环必须始终落在用户能找到的位置 |
@@ -112,7 +112,12 @@
 | 闪烁上限            | 任何内容每秒闪烁 ≤ 3 次(WCAG 2.3.1 Seizure Threshold);接近该频段的脉冲/频闪效果须降频或改渐变过渡 |
 | 选中与获焦双轨      | selected(选中)与 focused(获焦)是两个独立状态,可并存——走焦不改变选中、激活才改变;键盘导航离开后返回时恢复上次焦点位置;纯展示元素不可获焦 |
 | 多媒体可达          | 预录视频配 captions(同步字幕);翻译用 subtitles;视觉信息口述用 audio description;完整文本版用 transcript——按内容形态选择,直播至少保 captions |
-| 触控间距            | 带边框控件周围留 ≈12px 间距、无边框控件可见边缘周围留 ≈24px 间距,防误触(目标尺寸口径见上"移动端热区"行) |
+| 触控间距            | 相邻移动触控目标留约 8px 间隔可作为防误触起点，不是通用硬门，也不等同 WCAG 的间距例外 |
+
+**热区按实际目标平台核对**（宽、高均指可点击区域，不是可见控件尺寸）：
+- **Web（含移动网页、WebView 中的网页）**：[WCAG 2.2 AA 2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html) 通常要求至少 **24×24 CSS px**；**44×44 CSS px** 是增强目标。小于 24 的目标可能适用五类例外：间距足够、同页有满足标准的等效控件、行内文本或尺寸受周围非目标文本行高约束、浏览器决定且作者未修改尺寸、必要或法定的呈现。间距例外须实测：以不足尺寸目标包围框中心画直径 24 CSS px 的圆，不得与其他目标或其他不足尺寸目标的圆相交。写明适用例外和验证证据。
+- **原生手机和平板**：[iOS/iPadOS 按钮指南](https://developer.apple.com/design/human-interface-guidelines/buttons)默认取 **44×44 pt**；[Android](https://developer.android.com/guide/topics/ui/accessibility/apps#touch-targets)推荐 **48×48 dp**；[HarmonyOS 手机/平板/折叠屏](https://developer.huawei.com/consumer/cn/doc/design-guides/ux-guidelines-general-0000001760708152/)主要交互元素必须至少 **40×40 vp**、推荐 **48×48 vp**。其他设备与明确约定的更严格项目规范按相应目标执行。Flutter 是工具链，不是端型；以实际发布目标为准。
+- 静态规格扫描只提示尺寸候选，无法看见运行时的扩展热区、间距与等效控件；没有目标端实测时记 **UNMEASURED**。已证实低于适用的强制要求、且不满足例外，才判 G08 失败。
 
 ## 6. Preview 阶段无障碍检查
 
@@ -123,7 +128,7 @@ Pre-Flight Check 中以下为硬性失败项(见 [`preview.md`](../commands/prev
 - [ ] 暗色模式 token 缺失或对比度不达标
 - [ ] `backdrop-filter` 无 `prefers-reduced-transparency` 降级
 - [ ] 交互元素无 focus ring(`outline: none` 无替代)
-- [ ] 触摸目标低于端型阈值(原生移动端 < 44pt/48dp/44vp;Web < 24×24 CSS px,推荐 44px,见 [`ux-rules.md`](./ux-rules.md) web-target-size-24)
+- [ ] 目标端实际点击热区不满足本页 §5 的适用强制要求，且无符合条件的例外
 - [ ] 图片缺 `alt`
 
 ## 7. WCAG 2.2 增量准则
@@ -136,7 +141,7 @@ Pre-Flight Check 中以下为硬性失败项(见 [`preview.md`](../commands/prev
 | focus-not-obscured-enhanced    | AAA  | 焦点组件的任何部分都不得被作者创建的内容遮挡(整个组件可见,而非仅部分)                                                    |
 | focus-appearance               | AAA  | 焦点指示器面积至少 2 CSS px 周长且状态对比 ≥ 3:1——"焦点可见"本身不够,细且低对比的 outline 不合格                          |
 | dragging-alternative           | AA   | 任何拖拽操作(排序/调大小/移动)必须提供单击指针替代(按钮/菜单/点选)并保留键盘操作                                          |
-| target-size-minimum(24px)      | AA   | Web 指针目标 ≥ 24×24 CSS px,或满足间距等效/内联/必要等豁免;原生 44pt/48dp 不等于 Web 达标                                |
+| target-size-minimum(24px)      | AA   | Web 指针目标 ≥ 24×24 CSS px，或经实测满足本页 §5 所列例外；原生单位不能混作 CSS px                                |
 | consistent-help                | A    | 联系人工、自助帮助、自动帮助等重复出现的帮助入口在全站相对位置保持一致                                                    |
 | redundant-entry                | A    | 同一流程内已提供的信息自动填充或允许选择,不强制重输(地址/账号等)                                                          |
 | accessible-authentication      | AA   | 允许密码管理器与粘贴,提供通行密钥/OAuth 等非认知路径;禁粘贴且手抄 OTP 无替代即不达标                                      |

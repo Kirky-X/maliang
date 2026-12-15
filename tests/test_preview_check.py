@@ -152,6 +152,19 @@ class TestStatesCheck(unittest.TestCase):
         self.assertIn("state.no-hover", rules)
         self.assertIn("state.no-active", rules)
 
+    def test_sync_button_does_not_require_disabled_state(self):
+        html = "<style>.b { color: red; }</style><button class=b>下一项</button>"
+        results = pc.check_5_7_states(html, pc._parse_html(html), "x.html")
+        self.assertNotIn("state.no-disabled", _rules(results))
+
+    def test_present_disabled_control_reports_style_review(self):
+        for control in ('<button disabled>下一项</button>',
+                        '<a href="next" aria-disabled="true">下一项</a>'):
+            with self.subTest(control=control):
+                html = "<style>.b { color: red; }</style>" + control
+                results = pc.check_5_7_states(html, pc._parse_html(html), "x.html")
+                self.assertIn("state.no-disabled", _rules(results))
+
     def test_full_states_pass(self):
         # 不应报: hover/active/focus/disabled/tactile 齐全
         html = ("<style>.b:hover { opacity: .9; }"

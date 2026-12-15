@@ -30,6 +30,7 @@
 - [ ] **参考图保真实测(ΔE)**:有参考图锚定的重建/复刻任务,重建截图对参考图跑 `python3 scripts/verify.py color-fidelity <重建截图> <参考图或测量 spec>`——mean ΔE ≤ 5 / max ΔE ≤ 20 / coverage drift ≤ 0.35,附逐色报告;FAIL 修到过为止,未跑不得交付(门禁 G39;无参考图任务 n/a) <sub>[运行时;脚本 verify-color-fidelity;门禁 G39]</sub>
 
 ## 5.1 · AI Tells(16 项,见 [`ai-tells.md`](../meta/ai-tells.md))
+> 下列风格项先按 AI Tells §0 核对已确认的品牌资产和保真依据，不能因命中风格就更改已有资产；合规与可读性仍单独验。
 - [ ] 无 Tailwind 渐变文字 + 中性灰背景组合
 - [ ] 非全场 `rounded-2xl`(至少 2 档圆角差异化)
 - [ ] 无紫蓝粉渐变大面积背景
@@ -84,7 +85,7 @@
 ## 5.5 · Accessibility · 交互可达(8 项)
 - [ ] 所有交互元素 Tab 可达
 - [ ] focus ring 可见(无 `outline: none` 无替代)
-- [ ] 触摸目标 ≥ 44pt × 44pt
+- [ ] 在目标端实测点击热区，按[平台门槛与 Web 例外](../meta/accessibility.md#5-其他无障碍强制项)核对并留证；仅截图或规格时记未测量
 - [ ] 图片含 `alt`(装饰性 `alt=""`)
 - [ ] 按钮无文字时含 `aria-label`
 - [ ] 表单含 `<label>` 或 `aria-label`
@@ -111,17 +112,17 @@
 ## 5.7 · 完整交互状态(11 项,见 [`principles.md`](../meta/principles.md) 第 14 定律)
 
 > 脚本化:静态代理 — 页面存在交互元素而 `<style>` 缺对应状态选择器时报告;
-> 框架 CDN(Element Plus 等)自带状态样式时降级为 warning。`outline: none` 且无
-> `:focus` 替代为确定性 error。业务状态需运行时验证。
+> 框架可能提供原生反馈，脚本只报候选。`outline: none` 且无可见焦点替代仍是错误。
+> 逐项检查业务是否有对应状态：不存在记不适用；存在但无交互证据记未验证。
 
-- [ ] 所有按钮含 default / hover / pressed / focused / disabled 五态 <sub>[脚本 state.no-*(静态代理,warning)]</sub>
-- [ ] 所有可点击卡片含 hover / pressed 反馈 <sub>[脚本 state.no-hover/active]</sub>
-- [ ] Loading 状态有骨架 / spinner(> 200ms 操作;分档与降级阶梯见 [`../meta/ux-laws.md`](../meta/ux-laws.md) Doherty 专节——400ms-3s 用指示器,3s+ 用进度而非裸 spinner,布局已知时骨架优于 spinner,<100ms 的操作不给任何指示器) <sub>[运行时]</sub>
-- [ ] Empty 状态有插画 + 文案 + CTA <sub>[运行时]</sub>
-- [ ] Error 状态有错误说明 + 重试 CTA <sub>[运行时]</sub>
-- [ ] Tactile Feedback(`micro-press-scale` 或 `micro-hover-lift`) <sub>[脚本 state.no-tactile(:active 内 transform)]</sub>
+- [ ] 按钮有默认、适用输入方式的 hover / pressed / focused；业务可禁用时才验 disabled <sub>[脚本 state.no-*(静态代理,warning)]</sub>
+- [ ] 可点击卡片按支持的输入方式给 hover / pressed 反馈 <sub>[脚本 state.no-hover/active]</sub>
+- [ ] 真实异步操作立即反馈、防重；分别用快慢响应验证等待提示不闪、持续等待有反馈、结束可恢复。见 [Doherty 分档](../meta/ux-laws.md#doherty-阈值量化映射与降级阶梯) <sub>[运行时]</sub>
+- [ ] 数据可为空时有能读懂的空态，存在合理下一步才给入口 <sub>[运行时]</sub>
+- [ ] 操作可失败时有原因和可用恢复方式；只有可重试的操作才展示重试入口 <sub>[运行时]</sub>
+- [ ] 有操作的控件有即时反馈，原生反馈、颜色或位移均可 <sub>[脚本 state.no-tactile(:active 内 transform)]</sub>
 - [ ] 状态过渡 duration ≤ 150ms(状态过渡) <sub>[脚本 anim.duration(400ms 上限,150ms 需运行时确认)]</sub>
-- [ ] 表单提交后有 toast 反馈(成功 / 失败) <sub>[运行时]</sub>
+- [ ] 表单结果可感知；结果已清楚展示时不强制 toast，失败可用行内反馈 <sub>[运行时]</sub>
 - [ ] 同一意图的 CTA 全页只一个标签(如联系意图不得"联系我们 / Get in Touch"混用,意图归类判据见 [`../meta/content-guide.md`](../meta/content-guide.md) §2) <sub>[运行时]</sub>
 - [ ] 主 CTA 按钮文案单行显示:移动端实测按钮高度 ≤ 1.5×行高,折行 = 硬失败(先缩短文案或放宽容器 max-width,而非接受两行) <sub>[运行时:机械查按钮高度/行高]</sub>
 - [ ] 动作全流程动词一致:按钮、toast、错误提示对同一动作用同一动词词根(如按钮"发布" → toast"已发布" → 错误"发布失败",见 content-guide §2) <sub>[运行时]</sub>

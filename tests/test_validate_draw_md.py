@@ -242,73 +242,63 @@ class TestAriaLabels(unittest.TestCase):
 
 
 class TestTouchTarget(unittest.TestCase):
-    """触控目标分端判定:原生 <44 ERROR;Web/未知 <24 ERROR、24-43 WARN。
+    """静态尺寸只是筛选；真实热区与例外必须在实际目标端验证。"""
 
-    期望同步说明(修复 P0 触控口径分裂):原先不分端一律 <44 判 ERROR,会误杀
-    24-43px 的合规 Web 目标(WCAG 2.2 2.5.8 AA);现按 frontmatter platform
-    分端,平台未声明按 Web/未知处理。
-    """
-
-    def test_small_clickable_native_reports_error(self):
-        # 应报: 声明移动端平台(platform=harmony)时 32px < 44 触控区不足
-        lines = _rows_to_lines([
+    @staticmethod
+    def _check(size, platform="web", field="宽度 width"):
+        return vdm.check_touch_target("ui/home.md", _rows_to_lines([
             "| 组件类型 | `button` | |",
-            "| 宽度 width | 32px | |",
-            "| 高度 height | 32px | |",
-        ])
-        results = vdm.check_touch_target("ui/home.md", lines, platform="harmony")
-        self.assertTrue(any(r[0] == "ERROR" for r in results))
+            "| {} | {} | |".format(field, size),
+        ]), platform=platform)
 
-    def test_web_24_to_43px_warns_not_error(self):
-        # 应报(warning): Web/平台未知时 24-43px 判 WARN(Web 最低 24px 合规,推荐 44px)
-        lines = _rows_to_lines([
-            "| 组件类型 | `button` | |",
-            "| 宽度 width | 32px | |",
-            "| 高度 height | 32px | |",
-        ])
-        results = vdm.check_touch_target("ui/home.md", lines)
-        self.assertTrue(any(r[0] == "WARN" for r in results))
-        self.assertFalse(any(r[0] == "ERROR" for r in results))
+    def test_web_below_24_flags_manual_review_not_a_wcag_failure(self):
+        rows = self._check("23.9px")
+        self.assertEqual([r[0] for r in rows], ["WARN"])
+        self.assertIn("例外", rows[0][-1])
 
-    def test_web_below_24_reports_error(self):
-        # 应报: Web 侧 20px 低于 WCAG 2.2 2.5.8 AA 下限
-        lines = _rows_to_lines([
-            "| 组件类型 | `icon` | |",
-            "| 宽度 width | 20px | |",
-            "| 高度 height | 20px | |",
-        ])
-        results = vdm.check_touch_target("ui/home.md", lines)
-        self.assertTrue(any(r[0] == "ERROR" for r in results))
+    def test_web_24_recommends_44(self):
+        rows = self._check("24px")
+        self.assertEqual([r[0] for r in rows], ["WARN"])
+        self.assertNotIn("例外", rows[0][-1])
+        self.assertEqual(self._check("44px"), [])
+
+    def test_ios_android_harmony_do_not_share_one_threshold(self):
+        self.assertEqual(self._check("44pt", "ios"), [])
+        self.assertEqual([r[0] for r in self._check("44dp", "android")], ["WARN"])
+        self.assertEqual(self._check("48dp", "android"), [])
+        rows = self._check("39vp", "harmony")
+        self.assertEqual([r[0] for r in rows], ["WARN"])
+        self.assertIn("40 vp", rows[0][-1])
+        self.assertIn("48 vp", self._check("40vp", "harmony")[0][-1])
+        self.assertEqual(self._check("48vp", "harmonyos"), [])
+
+    def test_toolkit_or_old_mobile_alias_is_not_an_operating_system(self):
+        for platform in ("flutter", "mobile"):
+            with self.subTest(platform=platform):
+                rows = self._check("48px", platform)
+                self.assertEqual([r[0] for r in rows], ["WARN"])
+                self.assertIn("未指定实际目标端", rows[0][-1])
+
+    def test_wrong_unit_and_unresolved_spec_are_not_runtime_measurements(self):
+        self.assertEqual([r[0] for r in self._check("48pt", "android")], ["WARN"])
+        self.assertEqual(self._check("match-parent"), [])
+        self.assertEqual(self._check("{icon-touch-target}"), [])
 
     def test_run_checks_reads_platform_frontmatter(self):
-        # 应报: run_checks 从 frontmatter platform 字段取端型,native 32px 判 ERROR
         text = (
             "---\nname: x\ndescription: d\nbackground: \"{surface-base}\"\n"
             "updated: 2026-01-01\nversion: 1.0.0\ncomponents: [button]\n"
-            "platform: harmony\n---\n"
+            "platform: android\n---\n"
         )
         lines = _rows_to_lines([
             "| 组件类型 | `button` | |",
-            "| 宽度 width | 32px | |",
+            "| 宽度 width | 44px | |",
         ])
         results = vdm.run_checks("ui/home.md", text, lines, VALID_TOKENS,
                                  VALID_SLUGS, False)
-        self.assertTrue(
-            any(r[0] == "ERROR" and r[3] == "touch-target" for r in results))
-
-    def test_44px_passes(self):
-        # 不应报: 44px 达标(原生与 Web 两侧均合规)
-        results = vdm.check_touch_target("ui/home.md", _interactive_table())
-        self.assertEqual(results, [])
-
-    def test_match_parent_passes(self):
-        # 不应报: match-parent 非定值
-        lines = _rows_to_lines([
-            "| 组件类型 | `button` | |",
-            "| 宽度 width | match-parent | |",
-        ])
-        results = vdm.check_touch_target("ui/home.md", lines)
-        self.assertEqual(results, [])
+        rows = [r for r in results if r[3] == "touch-target"]
+        self.assertEqual([r[0] for r in rows], ["WARN"])
+        self.assertIn("48 dp", rows[0][-1])
 
 
 class TestMotionDuration(unittest.TestCase):

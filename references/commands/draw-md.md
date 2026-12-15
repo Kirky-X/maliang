@@ -59,7 +59,7 @@
 - `version` 语义化版本。
 - `mode` 为可选字段:标注页面模式(`persuade|operate|read|experience`),判法见 [`surface-modes.md`](../meta/surface-modes.md);省略时按页面性质自行判定,不阻断验证。
 - `pattern` 为可选字段(数组):引用 [`references/vocabulary/`](../vocabulary/) 各篇命名表中登记的模式 slug(如 charts.md 的 `chart-line`、tables.md 的 `table-sortable`、forms.md 的 `form-wizard`),**命名对齐 vocabulary 18 篇,框架代码由 draw-* 阶段映射**,详见下方「模式引用(`pattern:` 字段)」。pattern 值域受检查 19 机械校验:自创模式 slug 报 error。
-- `platform` 为可选字段:端型,检查 10(触控目标)按此分端——原生移动端(mobile/ios/android/harmony/flutter)按 44px 硬门,Web 或未声明按 24px 下限 + 44px 推荐;**移动端叙事的页面 SHOULD 显式声明**,否则按 Web 下限误判(检查 20 的 24-43px WARN 会提示补声明)。
+- `platform` 为可选字段；知道目标时写实际端型（`web` / `ios` / `android` / `harmony` 等，不用框架名替代）。检查 10 只提示规格候选；[实际热区、例外及验收门槛](../meta/accessibility.md#5-其他无障碍强制项)由目标端验证。
 - `dir` 为可选字段:书写方向;声明 `rtl` 后物理方向属性(margin-left 等)从 WARN 升为 ERROR——声明即承担逻辑属性硬门。取值非法(非 ltr|rtl)报 error。
 - `spec_version` 为可选字段:页面所遵循的 ui-markdown 契约版本(区别于 `version` 的产物版本);校验器(检查 4)对非当前版本 WARN,防止契约演进后旧校验器静默漏检。
 - `breakpoints` 为可选字段(数组):页面响应式断点档,整数像素、严格升序、去重、每项 320-3840、≥2 项(检查 22 机械校验);draw-* 阶段映射为框架响应式机制(Element 栅格 / Flutter LayoutBuilder / ArkTS 栅格断点)。参数表内的断点差异细节仍按「响应式」说明书写,本字段是**机器可读的断点目录**。
@@ -208,7 +208,7 @@ pattern: [chart-line, table-sortable]
 | 「弹个框」 | 模态对话框 + 遮罩 + 焦点落点与恢复 |
 | 「能左右滑的图片」 | 横向滚动图带(scroll gallery),非自动轮播 |
 | 「列表一样的东西」 | 响应式卡片网格或列表(按内容密度选型,见 [`../vocabulary/`](../vocabulary/)) |
-| 「手机上看着舒服」 | 触控目标 ≥44px、单列布局、主操作沉底 |
+| 「手机上看着舒服」 | 核对手机目标端的实际热区、单列布局、主操作沉底 |
 
 转译纪律:归一化是**转译不是扩写**——只把模糊词落到确定术语,不替用户做新决定;产物里写转译后的术语,口语原文不进产物。
 
@@ -251,7 +251,7 @@ pattern: [chart-line, table-sortable]
 - [ ] 跨页面复用组件放 `organisms/`,页面引用而非重复定义
 - [ ] 每个页面 MUST 引用至少 1 个 dark token 或含"## 暗色模式"章节(对应检查 8, AUDIT G01)
 - [ ] 交互组件(组件类型含 button/icon/input/link)参数表 MUST 含 aria-label 字段(对应检查 9, AUDIT G02)
-- [ ] 可点击组件(组件类型含 button/icon/link)width/height MUST ≥44px(对应检查 10, AUDIT G03)
+- [ ] 可点击组件声明与目标平台相符的热区；检查 10 的尺寸提示需在目标端实测复核，不能只看组件 width/height
 - [ ] 动效 duration MUST ≤400ms(引用 token 如 `{duration-slower}` 除外)(对应检查 11, AUDIT G06)
 - [ ] 卡片类组件(组件类型含 card)radius MUST 用卡片档 `{radius-rounded}`/`{radius-lg}`/`{radius-xl}`,禁用控件档 `{radius-subtle}`、直角档 `{radius-sharp}`、胶囊档 `{radius-full}` 与旧词 `{radius-md}`(对应检查 12, AUDIT G07)
 - [ ] z-index MUST 用 `{z-index-*}` token 引用,禁止字面量(对应检查 13)
@@ -276,7 +276,7 @@ pattern: [chart-line, table-sortable]
 | 页面组件无对应 framework 文档 | 在 index.md 索引表查最接近类型 | 用基础组件(button/text/list/layout)组合实现,标注"组合方案" |
 | 暗色模式 0 引用 | 在 frontmatter 补 dark token 引用或新增"## 暗色模式"章节 | 用 `{surface-dark}`/`{text-primary-dark}` 等标准命名 |
 | aria-label 缺失 | 在交互组件参数表新增 aria-label 字段 | 用语义化描述(如 "返回首页") |
-| 触控区 <44px | 扩大组件 padding 或调整 width/height | 用 touch-target 包装器扩展 hit area |
+| 热区实测低于目标端要求且不适用例外 | 保持视觉尺寸，扩展实际热区并验证无相邻冲突 | 无法扩展时调整布局 |
 | 动效 >400ms | 改用 `{duration-slower}` 400ms token | 拆分长动效为多段短动效 |
 | 卡片用了非卡片档圆角(radius-md/sharp/subtle/full) | 改用卡片档 `{radius-rounded}`(8px)/`{radius-lg}`(12px)/`{radius-xl}`(16px) | 仅 input/chip 等非卡片组件可用控件档 `{radius-subtle}` |
 

@@ -71,8 +71,7 @@ def main(argv=None):
   7. 组件参数表缺 action 字段(error)             rule=action-field
   8. 暗色模式 token 引用覆盖(warning)            rule=dark-mode
   9. 交互组件缺 aria-label(error)               rule=aria-label
-  10. 触控目标分端判定(原生 <44 error;           rule=touch-target
-      Web/未知 <24 error、24-43 warning)
+  10. 触控规格按目标端提示(实际热区需实测)      rule=touch-target
   11. 动效 ≤400ms(error;弹簧路线显式豁免时降      rule=motion-duration
       级 WARN,豁免须同时声明 spring 路线与
       damping/response 参数)
@@ -97,7 +96,7 @@ def main(argv=None):
       /path;db= 须含表名标识符;无/视功能等豁免)
 
 frontmatter 可选契约字段:
-  - platform: mobile|web|ios|android|harmony|flutter(端型,触控阈值分端判定)
+  - platform: web|ios|android|harmony(实际目标端；mobile/flutter 是旧版泛称)
   - dir: ltr|rtl(书写方向;rtl 时检查 15 升 ERROR)
   - spec_version: 契约版本(当前 1;非 1 时 WARN 提示按 v1 规则可能有漏检)
   - breakpoints: 响应式断点数组(检查 22)
@@ -175,18 +174,18 @@ PX_VALUE_RE = re.compile(r"(\d+)px")
 # 交互组件 slug(参数表需含 aria-label)
 INTERACTIVE_SLUGS = {"button", "icon", "input", "link"}
 
-# 可点击组件 slug(触控区需 ≥44px)
+# 仅尺寸预筛：见 references/meta/accessibility.md §5，验收由 G08 实测。
 CLICKABLE_SLUGS = {"button", "icon", "link"}
-
-# 触控目标分端阈值(px,对齐 ux-rules.md §5 分层口径):
-# - 原生移动端(iOS/Android/鸿蒙)按平台规范 44pt/48dp/44vp,<44 判 ERROR;
-# - Web 按 WCAG 2.2 2.5.8 AA 最低 24×24 CSS px,<24 判 ERROR,24-43 判 WARN
-#   (提示 Web 最低 24px 合规,推荐 44px)。
-# 平台出处：页面 frontmatter 可选 platform 字段(draw-md 契约未强制声明);
-# 未声明按 Web/未知处理,不误杀 24-43px 的合规 Web 目标。
-TOUCH_TARGET_MIN = 44
-TOUCH_TARGET_MIN_WEB = 24
-MOBILE_PLATFORMS = {"ios", "android", "harmony", "harmonyos", "arkts", "flutter"}
+TOUCH_TARGET_SIZE_RE = re.compile(r"^([0-9]+(?:\.[0-9]+)?)(px|pt|dp|vp)$")
+# (规范单位, 强制下限（如有）, 建议尺寸)。原生 px 仅兼容旧规格写法。
+TOUCH_TARGET_GUIDANCE = {
+    "web": ("CSS px", 24, 44),
+    "ios": ("pt", None, 44),
+    "ipados": ("pt", None, 44),
+    "android": ("dp", None, 48),
+    "harmony": ("vp", 40, 48),
+}
+TOUCH_TARGET_PLATFORM_ALIAS = {"harmonyos": "harmony", "arkts": "harmony"}
 
 # 规则标识(用于 --format json 输出的 rule 字段;每项检查一个稳定标识)。
 # ux-rules 回链:能对上 references/meta/ux-rules.md slug 的在行内标注 slug,
@@ -719,83 +718,52 @@ def check_aria_labels(rel_path, lines):
 
 
 def check_touch_target(rel_path, lines, platform=""):
-    """检查 10:可点击组件触控目标分端判定。
-
-    识别可点击组件(组件类型含 button/icon/link 之一),解析 width/height
-    字段(正则 \\d+px),按端分阈值(AUDIT-REPORT G03 + P0 触控口径分裂修复):
-    - platform ∈ MOBILE_PLATFORMS(原生移动端): <44px 判 ERROR
-      (44pt/48dp/44vp 平台规范档);
-    - Web 或平台未声明: <24px 判 ERROR(WCAG 2.2 2.5.8 AA 下限),24-43px
-      判 WARN(提示 Web 最低 24×24 合规,推荐 44px)。
-    match-parent 跳过(非定值,继承父级)。
-    """
+    """只筛规格里的按钮/图标/链接尺寸，不判运行时热区或 WCAG 例外。"""
     results = []
-    native = platform in MOBILE_PLATFORMS
-    for header_line, rows in _extract_param_tables(lines):
-        type_row = None
-        for line_no, cells in rows:
-            if cells and cells[0] == "组件类型":
-                type_row = (line_no, cells)
-                break
-        if type_row is None:
-            continue
-        line_no, cells = type_row
-        value = cells[1] if len(cells) > 1 else ""
-        slugs = _extract_slugs_from_value(value)
-        if not any(s in CLICKABLE_SLUGS for s in slugs):
+    platform = TOUCH_TARGET_PLATFORM_ALIAS.get(platform, platform)
+    guidance = TOUCH_TARGET_GUIDANCE.get(platform)
+    # 旧规格缺少端型时保留 Web 数值的预筛用途；不可把它当平台或验收结论。
+    provisional = guidance is None
+    unit, minimum, recommended = guidance or TOUCH_TARGET_GUIDANCE["web"]
+    for _, rows in _extract_param_tables(lines):
+        type_row = next(
+            ((line_no, cells[1]) for line_no, cells in rows
+             if len(cells) > 1 and cells[0] == "组件类型"), None
+        )
+        if type_row is None or not CLICKABLE_SLUGS.intersection(
+                _extract_slugs_from_value(type_row[1])):
             continue
         for row_line_no, row_cells in rows:
-            if not row_cells:
+            if len(row_cells) < 2:
                 continue
             field = row_cells[0].lower()
-            if (
-                "width" not in field
-                and "height" not in field
-                and "宽度" not in field
-                and "高度" not in field
-            ):
+            if not any(key in field for key in ("width", "height", "宽度", "高度")):
                 continue
-            row_value = row_cells[1] if len(row_cells) > 1 else ""
-            if "match-parent" in row_value.lower():
+            value = row_cells[1].strip().strip("`")
+            found = TOUCH_TARGET_SIZE_RE.fullmatch(value)
+            if not found:
                 continue
-            m = PX_VALUE_RE.search(row_value)
-            if m:
-                size = int(m.group(1))
-                if native:
-                    if size < TOUCH_TARGET_MIN:
-                        results.append(
-                            (
-                                "ERROR",
-                                rel_path,
-                                row_line_no,
-                                "可点击组件 "
-                                + str(size)
-                                + "px <44px(原生移动端 44pt/48dp/44vp),触控区不足",
-                            )
-                        )
-                elif size < TOUCH_TARGET_MIN_WEB:
-                    results.append(
-                        (
-                            "ERROR",
-                            rel_path,
-                            row_line_no,
-                            "可点击组件 "
-                            + str(size)
-                            + "px <24px,低于 Web WCAG 2.2 2.5.8 AA 下限",
-                        )
-                    )
-                elif size < TOUCH_TARGET_MIN:
-                    results.append(
-                        (
-                            "WARN",
-                            rel_path,
-                            row_line_no,
-                            "可点击组件 "
-                            + str(size)
-                            + "px:Web 最低 24px 合规,推荐 44px;"
-                            "移动端产物应在 frontmatter 声明 platform",
-                        )
-                    )
+            size = float(found.group(1))
+            source_unit = found.group(2)
+            if provisional and source_unit != "px" or (
+                    not provisional and source_unit not in {unit, "px"}):
+                results.append(("WARN", rel_path, row_line_no,
+                                "规格尺寸 {} 的单位与目标端不符；请确认目标端及真实热区".format(value)))
+                continue
+            if size >= recommended:
+                continue
+            if provisional:
+                detail = "目标端未明确；Web 预筛仅参考 24×24 CSS px（44×44 推荐）"
+            elif minimum is not None and size < minimum:
+                detail = "规格值低于 {} {}{}，但不等于实际热区不足".format(
+                    minimum, unit, "，Web 另需核对例外" if platform == "web" else "")
+            else:
+                detail = "规格值低于 {} {} 建议值".format(recommended, unit)
+            results.append(("WARN", rel_path, row_line_no,
+                            "规格尺寸 {}：{}；请按目标端实测热区".format(value, detail)))
+        if provisional and platform in {"flutter", "mobile"}:
+            results.append(("WARN", rel_path, type_row[0],
+                            "platform={} 未指定实际目标端；请标明发布到 Web、iOS、Android 或鸿蒙".format(platform)))
     return results
 
 

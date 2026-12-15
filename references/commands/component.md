@@ -1,6 +1,6 @@
 # component 子命令 —— 单组件路由
 
-> 当 brief 是**一个元素**而非一个页面时（"做个按钮" / "这个输入框很廉价" / "单独一个 toast"），走本流程替代 `draw-md` 的页面机制：保留 craft floor 与现有 token，跳过骨架 / 引擎 / 轮换，强制交付**全部八状态 + 预览文件**。页面级的状态检查见 [`preview-checklist.md`](preview-checklist.md) §5.7（那是页面完成度的子集）；本文件是**组件粒度**的完整清单与几何纪律。
+> 当 brief 是**一个元素**而非一个页面时（"做个按钮" / "这个输入框很廉价" / "单独一个 toast"），走本流程替代 `draw-md` 的页面机制：保留 craft floor 与现有 token，跳过骨架 / 引擎 / 轮换，逐项核对八类状态、交付**实际适用的状态 + 预览文件**。页面级的状态检查见 [`preview-checklist.md`](preview-checklist.md) §5.7（那是页面完成度的子集）；本文件是**组件粒度**的完整清单与几何纪律。
 >
 
 > **CHECKPOINT 与无人值守**:无人值守时按 [`SKILL.md`](../../SKILL.md)「无人值守与 CHECKPOINT 降级」节的默认取值表执行,不逐点阻塞;自选决定与理由写入交付说明。
@@ -21,9 +21,9 @@
 ## §1 组件路线保留什么
 
 - **所属表面继承模式**：仪表盘里的按钮是 Operate register（[`../meta/surface-modes.md`](../meta/surface-modes.md)），发布页里的按钮是 Persuade/Experience。无上下文可读时问用户，默认 Operate。
-- **craft floor 全保留**：tinted neutrals（禁纯 `#fff`/`#000`）、半透明/发丝描边、带色相阴影、对比度地板——任何范围都不可谈判。
+- **沿用现有品牌与 token**。中性色染色、半透明、发丝线和带色阴影是可选手法，不另加到已有组件中；保持对比度等无障碍要求。
 - **现有 token 优先**。先读项目：存在 `DESIGN.md` / `tokens.css` / `:root` 块时，组件**按名消费 token**（`var(--accent)`），不发明任何字面量。往锁定了 accent 的项目里自带一个 `#4F46E5` 是缺陷，不是设计。
-- **廉价黑名单**照常适用：渐变文字、侧条纹边框、装饰性玻璃拟态、未调色中性色、对比度失败、混用圆角刻度（见 [`../meta/ai-tells.md`](../meta/ai-tells.md)）。
+- 按 [AI Tells 豁免总则](../meta/ai-tells.md)区分有依据的品牌选择与无理由的装饰，不因风格命中就重写项目资产。
 - 有动效就必须 `prefers-reduced-motion` 降级；路线选型见 [`../motion-skeletons/INDEX.md`](../motion-skeletons/INDEX.md)（组件级动效几乎总是 R1）。
 
 - 指定外部组件或特效时，按[前端参考](../meta/frontend-references.md)拆出语义、状态和事件，保留项目现有控件。玻璃只是呈现层，按[玻璃降级](../dimensions/glass-advanced.md)核对首帧和故障态。
@@ -32,20 +32,20 @@
 
 Design Read、骨架选型、hero 引擎、整页 dials、跨次轮换日志——组件没有 hero 也没有 section，跳过这些**并且告知用户跳过了**。交互模式选型仍可用 [`../vocabulary/`](../vocabulary/) 各表（如 toast 用 `toast-queue-handoff`，见 [`sheet-drawer.md`](../vocabulary/sheet-drawer.md)）。
 
-## §3 八状态 —— 唯一硬门槛
+## §3 八类状态：逐项核对，只实现适用项
 
-**每个可交互组件交付全部八态的代码**，不是建议：
+交付组件实际会遇到的状态。不适用的在验收记录注明原因，未测的标未验证，不用静态图凑数。例如同步页签要验选中和焦点，但没有请求就不造 loading、error、success；异步提交要验等待、防重、失败恢复及可感知的结果。
 
 | 状态 | 要求 |
 | --- | --- |
 | **default** | 静息态 |
-| **hover** | 指针反馈。锁在 `@media (hover: hover)` 内，触屏上永不粘住 |
+| **hover** | 支持悬停输入时提供指针反馈，用 `@media (hover: hover)` 等约束，触屏不残留 |
 | **focus-visible** | 可见 ring，与相邻表面对比 **≥3:1**；**绝不动画它的出现**——键盘用户需要它即时落位。用 `outline` + `outline-offset`，不用 `border` |
-| **active** | 按压态：1px 位移或填充加深。**最常被漏掉的一个** |
-| **disabled** | 三通道而非一通道：`opacity: .5` **且** `cursor: not-allowed` **且** 原生 `disabled` 属性（或 `aria-disabled="true"`）。只有 opacity 是"变淡的可用态"，不是禁用态 |
-| **loading** | 锁定终宽避免文字换 loading 时回流；>300ms 的操作必须给 |
-| **error** | 状态给出原因**和**修法（"密码需 8 位以上"），禁止只写"无效" |
-| **success** | 静默成功通常是对的——效果已在屏上就别庆祝；对用户看得见的事再弹 toast 是噪声 |
+| **active** | 有按压／激活动作时立即反馈，可沿用原生状态；位置或填充变化只是实现选择 |
+| **disabled** | 仅当业务确实允许不可用时。用原生 `disabled`，或 `aria-disabled="true"` 并拦截鼠标与键盘动作；在适用的输入方式下有可辨识反馈，而不是只调透明度 |
+| **loading** | 仅异步等待适用。即时反馈、防重；仍在等待时按 [Doherty 分档](../meta/ux-laws.md#doherty-阈值量化映射与降级阶梯)延迟显示等待状态，预留空间避免回流 |
+| **error** | 可失败或可校验时说明原因和修法（如「密码需 8 位以上」），提供实际可用的恢复动作 |
+| **success** | 有提交结果时让用户感知。若结果已经清楚可见且辅助技术可感知，不额外弹 toast |
 
 **不要只看八张静态图**：可逆动作在过渡中反向一次（菜单打开一半就关闭、开关立即切回），确认从当前位置返回、最终状态和焦点正确、遮罩不残留。提交类动作不做反向试验；在本地测试替身上检查等待中重复输入不会二次提交，失败后可重试。仅有强制样式或截图时，交互仍记未验证。
 
@@ -53,7 +53,7 @@ Design Read、骨架选型、hero 引擎、整页 dials、跨次轮换日志—�
 
 - **状态间禁止改 `border-width`**。default/hover/focus/error 全部同宽；状态走 `background-color` / `border-color` / `outline` / `box-shadow`——宽度一变邻居全移一像素。
 - **focus ring 用 `outline` 不用 `border`**，静息时预置 `outline: 2px solid transparent`，激活零几何位移。
-- **表单行统一基高**：38px 输入框配 44px 按钮是最常见的调参痕迹。定一个高度（触控 44px 地板）全行共享。
+- **表单行统一基高**：按表单布局共享对齐基线；视觉高度与[目标平台热区](../meta/accessibility.md#5-其他无障碍强制项)分开约束。
 - **预留辅助/错误槽位**：`min-height: 1lh` 即使为空，错误出现时页面不下沉。
 
 与既有规范的关系：[`../vocabulary/states.md`](../vocabulary/states.md) 管页面级 Loading/Empty/Error；本表把同样的纪律收到**单个控件**粒度并补齐 `active`、锐化 `focus` 为 `:focus-visible`。
@@ -61,7 +61,7 @@ Design Read、骨架选型、hero 引擎、整页 dials、跨次轮换日志—�
 ## §4 交付两文件
 
 1. **组件本体**：匹配项目既有约定（`Button.tsx` / `Button.vue` / `button.css` + markup），token 按名消费，禁止内联字面量色值。
-2. **`<Name>.preview.html`**：独立页面，八个状态**堆叠排列并加标签**。让真实伪类与强制类**双写**（`:hover` 与 `.is-hover` 同规则），预览才能钉住需要真实指针的状态。用户打开一次确认后即删——交付时明确说明它不是生产代码。
+2. **`<Name>.preview.html`**：独立页面，展示实际适用的状态并加标签。需要定格对照时可把真实伪类映射为展示态（如 `:hover` 与 `.is-hover`），但不能替代真实交互验证。用户打开一次确认后即删——交付时明确说明它不是生产代码。
 
 ## §5 与 draw-md / preview 的关系
 

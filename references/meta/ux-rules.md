@@ -33,7 +33,7 @@
 
 | slug                 | 一句话规则                    | Do(怎么做)                            | Don't(别怎么做)         | 端   | Severity |
 | -------------------- | ----------------------------- | -------------------------------------- | ------------------------ | ---- | -------- |
-| loading-buttons      | 异步提交期间按钮进入 loading 态 | 禁用 + spinner/进度,防重复提交          | 处理中仍可连点           | 全端 | WARN     |
+| loading-buttons      | 异步提交先反馈并防重，等待未结束时才显示加载提示 | 按 [Doherty 分档](ux-laws.md#doherty-阈值量化映射与降级阶梯)控制出现时机并呈现结果 | 处理中仍可连点，或每次短请求都闪 spinner | 全端 | WARN |
 | empty-states         | 空状态给消息与下一步动作        | 说明为何为空 + 主行动按钮               | 空白屏或干巴巴"暂无数据"  | 全端 | WARN     |
 | toast-accessibility  | toast 不抢焦点且会消失          | aria-live="polite" 通报,3-5s 自动消失   | 抢焦点、永不消失的 toast | 全端 | WARN     |
 | transition-duration-floor | 转场有时长下限,禁单帧硬切 | 全屏页面转场 ≥200ms 平滑过渡;转场过程不得插入 loading/加载态(缓存视图直接呈现) | 转场闪帧、路由切换闪 loading | 全端 | WARN     |
@@ -54,9 +54,9 @@
 
 | slug               | 一句话规则                            | Do(怎么做)                   | Don't(别怎么做)              | 端            | Severity |
 | ------------------ | ------------------------------------- | ----------------------------- | ----------------------------- | -------------- | -------- |
-| touch-target-44    | 原生移动端(iOS/Android/鸿蒙)触控目标 ≥ 44pt/48dp/44vp(平台规范);Web 口径见 web-target-size-24 | 视觉不足时扩展热区至达标       | 热区跟重视觉尺寸一起缩水      | iOS/Android/鸿蒙 | ERROR    |
-| web-target-size-24 | Web 指针目标 ≥ 24×24 CSS px(WCAG 2.2 2.5.8 AA),推荐 44px;原生分层口径见 touch-target-44 | 不足时间距等效豁免并记录原因   | 拿原生 44pt/48dp 混充 Web 达标 | Web            | ERROR    |
-| touch-spacing      | 相邻触控目标间距 ≥ 8px                 | 密集列表加间隔或收拢行动       | 可点击元素紧贴排列            | 全端           | WARN     |
+| touch-target-44    | 按[实际原生平台](accessibility.md#5-其他无障碍强制项)区分强制下限和建议值 | 视觉尺寸不变，必要时扩展实际热区 | 将框架名或一套数值套给所有设备 | iOS/Android/鸿蒙 | 强制项 ERROR，建议 WARN |
+| web-target-size-24 | [Web 24×24 CSS px 及 WCAG 2.5.8 例外](accessibility.md#5-其他无障碍强制项)，推荐 44×44 CSS px | 测量实际热区并记录例外依据 | 用视觉尺寸或原生单位代替实测 | Web | 强制项 ERROR，建议 WARN |
+| touch-spacing      | 移动触控目标间距约 8px 是防误触建议，不是 Web 合规门槛 | 密集列表实测误触，必要时留间隔或收拢行动 | 把 8px 当作 WCAG 间距例外公式 | 移动触控 | WARN |
 | hit-area-padding   | 热区内边距:带边框控件 ≈12px、无边框控件 ≈24px | 视觉尺寸外的透明热区扩边,防误触;过小显得必须精准瞄准,过大指针难移出 | 相邻热区留缝(条栏按钮热区不连续,高亮会在缝隙闪烁) | 全端           | ADVISORY |
 | touch-press-visible | 触摸按压反馈必须可见                  | 反馈效果(辉光/提亮)避开指腹遮挡区或足够大,透过手指也能看到 | 反馈只在指腹正下方 1:1 区域(被手指盖住看不见) | iOS/Android/鸿蒙 | WARN     |
 | target-scale-not-control | 放大热区而非控件本身            | 小/密集控件提供触摸时临时放大的可操作变体,抬指后保留片刻再收起 | 为达标把控件视觉尺寸放大,破坏布局密度 | 全端           | WARN     |
@@ -87,7 +87,7 @@
 
 | slug                | 一句话规则                    | Do(怎么做)                        | Don't(别怎么做)           | 端   | Severity |
 | ------------------- | ----------------------------- | ---------------------------------- | -------------------------- | ---- | -------- |
-| progressive-loading | 等待反馈按 Doherty 分档给足 | <100ms 不给指示器;400ms-3s 给指示器;3s+ 给进度而非裸 spinner;布局已知时骨架优于 spinner(保空间语境);分档 canonical 见 [ux-laws.md](./ux-laws.md) Doherty 专节 | 长时间裸 spinner 或冻结无反馈;≤400ms 的快操作也闪指示器(指示器本身即干扰) | 全端 | WARN |
+| progressive-loading | 操作先有即时反馈，持续等待才显示加载提示 | 用 [Doherty 分档](ux-laws.md#doherty-阈值量化映射与降级阶梯)检查快速和慢响应 | 一闪而过的 spinner，或长时间无反馈 | 全端 | WARN |
 | content-jumping     | 异步内容预留空间              | 声明宽高/aspect-ratio,占位高度稳定 | 内容插入把页面往下顶(CLS)   | Web  | WARN     |
 | tap-feedback-speed  | 点击 100ms 内给出视觉反馈      | 按压态即时高亮/涟漪                | 点击后无任何响应感         | 全端 | WARN     |
 
@@ -180,7 +180,7 @@
 
 ## 与其他文档的关系
 
-- WCAG 2.2 增量准则与韧性文本细则的展开版见 [`accessibility.md`](./accessibility.md) 第 7/8 节;触控目标分层口径(原生 44pt/48dp/44vp、Web 最低 24px/推荐 44px)与其 §5 强制项、§6 预检项、§7 target-size-minimum 一致
+- WCAG 2.2 增量准则与韧性文本细则的展开版见 [`accessibility.md`](./accessibility.md) 第 7/8 节;触控目标以其 §5 目标端口径为准，§6 预检与 §7 target-size-minimum 只引用该口径
 - 对比度阈值与 prefers-* 强制支持的完整规范见 [`accessibility.md`](./accessibility.md),本文 color-contrast 等条目是其规则出处
 - 复用阶梯与结构性 hack 禁令见 [`framework/INDEX.md`](../framework/INDEX.md)
 - `scripts/validate.py draw-md` 各检查项在脚本 R_* 常量行内注释标注本文 slug 回链:aria-label → aria-labels、touch-target → touch-target-44 / web-target-size-24,其余 11 项为结构/token 契约项注明"无 ux-rules 对应";新增脚本检查时先在本文登记规则条目

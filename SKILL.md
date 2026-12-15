@@ -43,7 +43,7 @@ metadata:
 | lint / diff / 导出 / 验证 DESIGN.md         | design-md     | [`references/commands/design-md.md`](references/commands/design-md.md) |
 | 🔷 改版 / 重设计现有 UI(Refresh/Restructure/Rebuild/Deslop 去AI味) | redesign | [`references/commands/redesign.md`](references/commands/redesign.md) |
 | 🔷 方向性微调(bolder 更大胆 / quieter 更安静 / distill 更精炼,保持视觉世界不变,redesign 轻档前置) | redesign | [`references/commands/redesign.md`](references/commands/redesign.md) |
-| 🔷 单个组件 brief(做个按钮 / 单个输入框 / toast 等单元素,8 状态硬门) | component | [`references/commands/component.md`](references/commands/component.md) |
+| 🔷 单个组件 brief(做个按钮 / 单个输入框 / toast 等单元素,逐项核对适用状态) | component | [`references/commands/component.md`](references/commands/component.md) |
 | 产出页面级 UI markdown(token 表 + 页面规格) | draw-md       | [`references/commands/draw-md.md`](references/commands/draw-md.md)     |
 | 图标规格 / 核对已有图标 / 取图交付 | icon | [`references/commands/icon.md`](references/commands/icon.md) |
 | 跨页面复用组件(导航栏 / dock)规格化         | draw-md       | [`references/commands/draw-md.md`](references/commands/draw-md.md)     |
@@ -75,7 +75,7 @@ metadata:
 
 **轻档不是门禁豁免**。以下**不可裁剪项**任何档位完整执行:
 
-1. **a11y 检查** — aria-label、触控目标 ≥44px、对比度、`prefers-*` 偏好(CRITICAL 类,见 [`references/meta/rules-priority.md`](references/meta/rules-priority.md) 冲突裁决规则 4,不可妥协);
+1. **a11y 检查** — aria-label、[按目标平台核对实际热区](references/meta/accessibility.md#5-其他无障碍强制项)、对比度、`prefers-*` 偏好(CRITICAL 类,见 [`references/meta/rules-priority.md`](references/meta/rules-priority.md) 冲突裁决规则 4,不可妥协);
 2. **preview 硬门禁** — validate-draw-md 检查与 preview 评审 disposition 照常;轻档的「抽查」指只跑改动页,不是跳过或降阈值。**唯一例外**:用户明说不需要预览时按 [`preview.md`](references/commands/preview.md)「跳过条件(显式 opt-out)」跳过渲染与评审,validate 检查照跑,交付说明挂 DEGRADED 横幅;
 3. draw-md 硬约束(token 引用 / 暗色引用 / 动效 ≤400ms)随改动页逐条过(见 [`references/commands/draw-md.md`](references/commands/draw-md.md) 约束汇总)。
 

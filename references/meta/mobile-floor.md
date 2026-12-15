@@ -31,7 +31,7 @@ Grid 轨道默认 `minmax(auto, 1fr)`，`auto` 最小值取内容固有宽度—
 .btn-label { overflow-wrap: anywhere; }  /* 不够宽时允许在任意字符处折行 */
 ```
 
-- 同时给按钮 `min-height`（触控 44px 地板）而非固定 height，折两行时不裁切。
+- 同时给按钮 `min-height`（实际热区按[目标平台](accessibility.md#5-其他无障碍强制项)核对）而非固定 height，折两行时不裁切。
 
 ## M4 · Display 大标题必须 `overflow-wrap: anywhere; min-width: 0`
 

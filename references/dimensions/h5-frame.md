@@ -83,7 +83,7 @@ height: calc(56px + env(safe-area-inset-bottom));   /* TabBar 总高含 home ind
 
 **拇指区反转页面**：手机是拇指操作，主操作放**底部**（TabBar / 吸底操作栏 / 底部 sheet / FAB），顶部留给状态与导航——与桌面"右上角是主 CTA"完全相反。破坏性操作放拇指区外侧（顶部），防误触。
 
-**触控规则（桌面没有的）**：点击目标 ≥ 44×44px；`touch-action` 显式声明（横滑页 `pan-y`）；监听 `pointercancel`（来电/手势抢走指针）；滚动容器 `passive: true` 的 scroll 监听；表单 `font-size ≥ 16px` 防 iOS 聚焦自动放大。
+**移动网页交互**：实际热区按 [Web 目标尺寸](../meta/accessibility.md#5-其他无障碍强制项)核对；`touch-action` 显式声明（横滑页 `pan-y`）；监听 `pointercancel`（来电/手势抢走指针）；滚动容器 `passive: true` 的 scroll 监听；表单 `font-size ≥ 16px` 防 iOS 聚焦自动放大。
 
 ## 六种形态（morphology）
 

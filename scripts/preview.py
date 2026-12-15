@@ -998,7 +998,7 @@ def check_5_7_states(text, parser, fname):
     静态代理:页面存在交互元素(button/a/input)而 <style> 缺对应状态选择器时报告。
     框架 CDN(Element Plus 等)自带状态样式,静态无法确认 → 状态存在性降级为
     WARN;outline:none 且无 :focus 替代是确定性违规 → ERROR。
-    MANUAL:Loading/Empty/Error 业务状态、toast 反馈(需运行时交互验证)。
+    MANUAL:业务状态适用性、等待与结果反馈（需运行时交互验证）。
     """
     results = []
     has_interactive = bool(parser.buttons or parser.links or parser.inputs)
@@ -1018,7 +1018,7 @@ def check_5_7_states(text, parser, fname):
     if not has_interactive or not style_text:
         return results
 
-    # 5.7.1: 五态存在性(WARN — 可能由框架 CDN 提供)
+    # 5.7.1: 适用状态的 CSS 线索(WARN — 可能由原生或框架提供)
     if not STATE_HOVER_RE.search(style_text):
         results.append(_r("WARN", 0, "state.no-hover",
                           "存在交互元素但 <style> 无 :hover 态(若由框架 CDN 提供可忽略)"))
@@ -1028,9 +1028,13 @@ def check_5_7_states(text, parser, fname):
     if not STATE_FOCUS_RE.search(style_text):
         results.append(_r("WARN", 0, "state.no-focus",
                           "存在交互元素但 <style> 无 :focus/:focus-visible 态(若由框架 CDN 提供可忽略)"))
-    if not STATE_DISABLED_RE.search(style_text):
+    has_disabled = any(
+        "disabled" in attrs or attrs.get("aria-disabled") == "true"
+        for attrs in parser.buttons + parser.links + parser.inputs
+    )
+    if has_disabled and not STATE_DISABLED_RE.search(style_text):
         results.append(_r("WARN", 0, "state.no-disabled",
-                          "存在交互元素但 <style> 无 disabled 态(若由框架 CDN 提供可忽略)"))
+                          "发现禁用控件但 <style> 无 disabled 规则；核对原生或框架反馈"))
 
     # 5.7.6: Tactile Feedback(:active 内有 transform 按压反馈)
     active_blocks = ACTIVE_BLOCK_RE.findall(style_text)
